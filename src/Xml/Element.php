@@ -17,8 +17,6 @@ use Nexus\Cassini\Exception\XmlException;
 
 /**
  * Namespace-aware view over a `\DOMElement`.
- *
- * @immutable
  */
 final readonly class Element
 {

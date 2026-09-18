@@ -18,8 +18,6 @@ use Nexus\Cassini\Exception\CredentialException;
 /**
  * ECDSA signature convertible between the XML-DSig raw `r || s` form and the DER `SEQUENCE` form.
  *
- * @immutable
- *
  * @see https://www.w3.org/TR/xmldsig-core1/#sec-ECDSA
  */
 final readonly class EcdsaSignature

@@ -18,8 +18,6 @@ use Nexus\Cassini\Exception\UnsupportedAlgorithmException;
 /**
  * Set of signature and digest algorithms a verifier accepts, SHA-2 only unless told otherwise.
  *
- * @immutable
- *
  * @see https://docs.oasis-open.org/security/saml/v2.0/saml-core-2.0-os.pdf SAML core §5.4.1
  * @see https://www.w3.org/TR/xmldsig-core1/#sec-Algorithms
  */

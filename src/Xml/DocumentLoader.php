@@ -17,8 +17,6 @@ use Nexus\Cassini\Exception\XmlException;
 
 /**
  * Hardened parser of untrusted XML into `\DOMDocument`.
- *
- * @immutable
  */
 final readonly class DocumentLoader
 {

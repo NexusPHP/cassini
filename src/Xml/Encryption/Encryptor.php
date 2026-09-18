@@ -25,8 +25,6 @@ use Nexus\Cassini\Xml\XmlNamespace;
 /**
  * Producer of `<xenc:EncryptedData>` elements wrapping a single XML element (core §6.1).
  *
- * @immutable
- *
  * @see https://docs.oasis-open.org/security/saml/v2.0/saml-core-2.0-os.pdf SAML core §6
  * @see https://www.w3.org/TR/xmlenc-core1/#sec-EncryptedData
  */

@@ -17,8 +17,6 @@ use Nexus\Cassini\Exception\CredentialException;
 
 /**
  * X.509 certificate.
- *
- * @immutable
  */
 final readonly class Certificate
 {

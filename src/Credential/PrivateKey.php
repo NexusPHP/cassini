@@ -19,8 +19,6 @@ use Nexus\Cassini\Xml\Signature\SignatureAlgorithm;
 
 /**
  * RSA or EC private key.
- *
- * @immutable
  */
 final readonly class PrivateKey
 {

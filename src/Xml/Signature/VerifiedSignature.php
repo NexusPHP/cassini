@@ -18,8 +18,6 @@ use Nexus\Cassini\Credential\PublicKey;
 
 /**
  * Outcome of a successful signature verification.
- *
- * @immutable
  */
 final readonly class VerifiedSignature
 {

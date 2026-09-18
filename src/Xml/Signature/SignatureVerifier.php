@@ -25,8 +25,6 @@ use Nexus\Cassini\Xml\XmlNamespace;
 /**
  * Verifier of enveloped XML signatures in the SAML profile (core §5.4).
  *
- * @immutable
- *
  * @see https://docs.oasis-open.org/security/saml/v2.0/saml-core-2.0-os.pdf SAML core §5.4
  * @see https://www.w3.org/TR/xmldsig-core1/#sec-CoreValidation
  * @see https://www.w3.org/TR/xmldsig-core1/#sec-EnvelopedSignature

@@ -18,8 +18,6 @@ use Nexus\Cassini\Exception\UnsupportedAlgorithmException;
 /**
  * Set of content and key transport algorithms a decryptor accepts, authenticated ciphers only unless told otherwise.
  *
- * @immutable
- *
  * @see https://www.w3.org/TR/xmlenc-core1/#sec-Alg-Block
  * @see https://www.w3.org/TR/xmlenc-core1/#sec-Alg-KeyTransport
  */
