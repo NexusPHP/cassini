@@ -13,6 +13,7 @@ declare(strict_types=1);
 
 use Nexus\CsConfig\Factory;
 use Nexus\CsConfig\Ruleset\Nexus83;
+use PhpCsFixer\Config\RuleCustomisationPolicyInterface;
 use PhpCsFixer\Finder;
 
 $finder = Finder::create()
@@ -24,12 +25,42 @@ $finder = Finder::create()
     ->append([__FILE__])
 ;
 
+$ruleCustomisers = new class implements RuleCustomisationPolicyInterface {
+    private const array FILES_WITH_LITERALS_NAMED_LIKE_GLOBAL_CLASSES = [
+        '/src/Assertion/Attribute.php',
+        '/src/Assertion/AttributeStatement.php',
+    ];
+
+    #[Override]
+    public function getPolicyVersionForCache(): string
+    {
+        return hash_file('xxh128', __FILE__);
+    }
+
+    #[Override]
+    public function getRuleCustomisers(): array
+    {
+        return [
+            'class_keyword' => static function (SplFileInfo $file): bool {
+                foreach (self::FILES_WITH_LITERALS_NAMED_LIKE_GLOBAL_CLASSES as $suffix) {
+                    if (str_ends_with($file->getPathname(), $suffix)) {
+                        return false;
+                    }
+                }
+
+                return true;
+            },
+        ];
+    }
+};
+
 $overrides = [
     'single_line_empty_body' => false,
 ];
 $options = [
     'finder' => $finder,
     'cacheFile' => 'build/.php-cs-fixer.cache',
+    'ruleCustomisers' => $ruleCustomisers,
 ];
 
 return Factory::create(new Nexus83(), $overrides, $options)->forLibrary(
