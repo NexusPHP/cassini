@@ -68,6 +68,30 @@ if ('urn:example:nameid-format:employee-number' === $nameId->format) {
 }
 ```
 
+## Read the content of an extension
+
+The schema has positions where an extension adds its own content, such as `<samlp:Extensions>` and `<samlp:StatusDetail>`. The model gives this content to you as `Element` objects:
+
+```php
+foreach ($response->extensions as $extension) {
+    if ('urn:example:ext' === $extension->node->namespaceURI) {
+        $hint = $extension->text();
+    }
+}
+
+foreach ($response->status->details as $detail) {
+    $name = $detail->node->localName;
+}
+```
+
+A holder-of-key confirmation has its keys in `SubjectConfirmationData::$content`, as `<ds:KeyInfo>` elements. The library does not examine these keys. Your application must compare them with the key that the presenter proves.
+
+An attribute of a different namespace is an item of `otherAttributes`. The key has the form `{namespace}localName`:
+
+```php
+$encoding = $attribute->otherAttributes['{urn:oasis:names:tc:SAML:2.0:profiles:attribute:X500}Encoding'] ?? null;
+```
+
 ## Read other messages
 
 ```php
@@ -80,7 +104,21 @@ $logoutRequest = LogoutRequest::fromXml($element);
 $logoutResponse = LogoutResponse::fromXml($element);
 ```
 
-Each method throws `XmlException` if the element is a different message.
+Each method throws `XmlException` if the element is a different message. The [protocol reference](../reference/protocol.md) lists the models of all the messages.
+
+An `ArtifactResponse` contains a second message. Read it with the model of that message:
+
+```php
+use Nexus\Cassini\Protocol\ArtifactResponse;
+
+$artifactResponse = ArtifactResponse::fromXml($element);
+
+if (null !== $artifactResponse->message) {
+    $response = Response::fromXml($artifactResponse->message);
+}
+```
+
+Verify the signature of the second message before you read it, if the message has a signature.
 
 To find the type of a message before you read it, use `Element::is()`:
 
@@ -107,8 +145,11 @@ if ($element->is(XmlNamespace::Protocol, 'LogoutRequest')) {
 - A name identifier, an audience or a different string value has only white space.
 - The top-level status code is not one of the four top-level codes.
 - `<saml:Conditions>` contains a condition that the library does not understand.
-- `<saml:SubjectConfirmationData>` contains child elements, such as `<ds:KeyInfo>`.
-- `<saml:AuthnContext>` contains an inline `<saml:AuthnContextDecl>`, or no reference.
+- An encrypted element is present, such as `<saml:EncryptedAssertion>` or `<saml:EncryptedID>`.
+- A `<saml:NameID>` and a `<saml:BaseID>` are together in one element, or a logout request has none of them.
+- `<saml:AuthnContext>` contains no class reference, no declaration and no declaration reference, or a declaration with a declaration reference.
+- `<saml:AuthzDecisionStatement>` has no `<saml:Action>`, or a `Decision` that SAML does not define.
+- `<samlp:IDPList>` has no `<samlp:IDPEntry>`.
 - `<samlp:RequestedAuthnContext>` contains class references and declaration references together, or no reference.
 
 `fromXml()` keeps the white space of text values. It does not remove the white space at the start or the end of a name identifier or an attribute value.

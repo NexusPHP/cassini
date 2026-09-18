@@ -88,8 +88,10 @@ $response = new Response(
 ```php
 use Nexus\Cassini\Protocol\StatusCode;
 
-$status = new Status(StatusCode::Responder, StatusCode::AuthnFailed, 'The password is not correct.');
+$status = new Status(StatusCode::Responder, [StatusCode::AuthnFailed], 'The password is not correct.');
 ```
+
+The second argument is the list of the codes below the top-level code. The first item is the second-level code.
 
 ## Build a logout request and a logout response
 
@@ -123,6 +125,26 @@ Properties that hold a URI accept an enum case or a string:
 new NameId('scott', 'urn:example:nameid-format:employee-number');
 new AuthnContext('https://refeds.org/profile/mfa');
 ```
+
+## Add the content of an extension
+
+A message has an `extensions` property for the children of `<samlp:Extensions>`. Each item is an `Element`. Load the XML of the extension and give its root element:
+
+```php
+use Nexus\Cassini\Protocol\AuthnRequest;
+use Nexus\Cassini\Xml\DocumentLoader;
+use Nexus\Cassini\Xml\Element;
+
+$hint = (new DocumentLoader())->load('<ext:Hint xmlns:ext="urn:example:ext">fast</ext:Hint>')->documentElement;
+
+$request = new AuthnRequest(
+    id: '_'.bin2hex(random_bytes(16)),
+    issueInstant: new DateTimeImmutable(),
+    extensions: [new Element($hint)],
+);
+```
+
+`toXml()` copies the element into the message. The same method applies to `Status::$details`, to `SubjectConfirmationData::$content` and to the `extensions` of the metadata models.
 
 ## Sign or encrypt the message
 

@@ -36,8 +36,17 @@ The library does not validate a message against the XML schema. `fromXml()` does
 
 - A child that the schema permits only one time must not occur more than one time. A reader that uses the first of two `<saml:Conditions>` elements lets an attacker add a second element that your application does not see.
 - A condition that the library does not understand makes `fromXml()` throw. Core section 2.5.1.1 makes such an assertion not valid.
-- Content that the library cannot examine makes `fromXml()` throw. Examples are the `<ds:KeyInfo>` of a holder-of-key confirmation and an inline `<saml:AuthnContextDecl>`. A reader that ignores this content lets your application accept an assertion although a part of it was not examined.
+- Where the schema permits one of two elements, the two must not occur together. An example is a `<saml:NameID>` with a `<saml:BaseID>`. A reader that uses one of them lets your application identify a different principal from the one that a different reader sees.
+- An encrypted element makes `fromXml()` throw. Decrypt it first, thus your application cannot accept content that the library did not examine.
 - A string or a URI must have a character that is not white space (core section 1.3.1).
+
+## Content that the schema leaves open
+
+The SAML schemas have positions where an extension can add its own content. Examples are `<samlp:Extensions>`, `<samlp:StatusDetail>`, the `<ds:KeyInfo>` of a holder-of-key confirmation, and a `<saml:BaseID>` whose type an extension defines with `xsi:type`.
+
+The library cannot know the structure of this content. It gives the content to you as `Element` objects, and an attribute of a different namespace as an item of `otherAttributes`. `toXml()` writes the content again. Thus a model has each member that the specification defines, and your application reads the content that it understands.
+
+The library does not examine this content. If the content has an effect on a security decision, your application must examine it. The key of a holder-of-key confirmation is an example.
 
 The library keeps the white space of text values. A name identifier with a space at the end is a different identifier.
 
@@ -51,8 +60,28 @@ Thus a value is a `string`, `null` for `xsi:nil`, or the `Element` when the valu
 
 The two elements have the same schema type, `NameIDType`. The `NameId` class is for the two. Only the element name is different, thus `NameId::toXml()` accepts the name as its second argument.
 
+## The metadata models are less strict
+
+A message comes from a browser, thus `fromXml()` throws for each part of a message that has a structure the schema does not permit. Metadata is different. You get metadata from a source that you trust, and many tools write it. A reader that refuses each small error cannot read most federation metadata.
+
+Thus the metadata models ignore the elements that the metadata schema does not define. They permit an empty text in the fields that only give information, such as the name of a contact person. Metadata tools write such fields.
+
+The rule for each decision is that the result must not make you trust more than the metadata says:
+
+- A key that the library does not read is a key that you do not trust. Thus the library does not keep a certificate that OpenSSL cannot load, and it does not keep a key descriptor that has no certificate.
+- An `<ds:X509Data>` can contain the certificate of the entity and the certificates of its certificate authorities. The library keeps only the first certificate. A reader that keeps all of them lets a certificate authority sign a SAML message for the entity.
+- If two entities in a federation have the same identifier, `EntitiesDescriptor::entity()` throws. A different answer lets one member of a federation replace the certificates of a different member.
+
+The metadata models are strict about the values that have a meaning in the protocol. A `use` value that SAML does not define, an endpoint without a `Binding`, or a role without its necessary endpoint makes `fromXml()` throw. The XML schema for metadata refuses the same documents.
+
+`EntitiesDescriptor::fromXml()` reads all the entities, thus one entity that is not valid makes it throw. To read one entity from a large federation, find its element and read only that element. Refer to [Read metadata](../how-to/read-metadata.md).
+
+The library does not examine `validUntil` and does not verify the signature of metadata. Your application must do these two checks before it trusts the certificates.
+
 ## Parts of SAML that have no model
 
-These parts have no model: `<samlp:Scoping>`, `<samlp:Extensions>`, `<saml:Advice>`, `<saml:AuthzDecisionStatement>`, `<saml:BaseID>` and `<samlp:StatusDetail>`. `fromXml()` ignores them. `toXml()` does not write them.
+Each message of core section 3 has a model, and each model has all the members that the specification defines for its element. `<samlp:SubjectQuery>` has no model, because it is an abstract element that only an extension can use.
+
+`<ds:Signature>` is not a member of a model. Verify a signature on the element before you call `fromXml()`, and sign the element that `toXml()` makes.
 
 A constructor does not examine its arguments. For example, you can make a `RequestedAuthnContext` that has no reference, and `toXml()` writes it. The PHPDoc types give the constraints that static analysis can examine.
