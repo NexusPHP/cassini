@@ -45,7 +45,10 @@ final readonly class EncryptionPolicy
     public function assertDataAlgorithmAllowed(DataEncryptionAlgorithm $algorithm): void
     {
         if (! \in_array($algorithm, $this->dataAlgorithms, true)) {
-            throw new UnsupportedAlgorithmException(\sprintf('Data encryption algorithm "%s" is not allowed by the active policy.', $algorithm->value));
+            throw new UnsupportedAlgorithmException(\sprintf(
+                'Data encryption algorithm "%s" is not allowed by the active policy.',
+                $algorithm->value,
+            ));
         }
     }
 
@@ -55,7 +58,10 @@ final readonly class EncryptionPolicy
     public function assertKeyTransportAlgorithmAllowed(KeyTransportAlgorithm $algorithm): void
     {
         if (! \in_array($algorithm, $this->keyTransportAlgorithms, true)) {
-            throw new UnsupportedAlgorithmException(\sprintf('Key transport algorithm "%s" is not allowed by the active policy.', $algorithm->value));
+            throw new UnsupportedAlgorithmException(\sprintf(
+                'Key transport algorithm "%s" is not allowed by the active policy.',
+                $algorithm->value,
+            ));
         }
     }
 }

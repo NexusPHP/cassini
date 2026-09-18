@@ -36,7 +36,11 @@ final readonly class EcdsaSignature
     public static function fromRaw(string $raw, int $componentLength): self
     {
         if (\strlen($raw) !== 2 * $componentLength) {
-            throw new CredentialException(\sprintf('Raw ECDSA signature must be %d bytes, got %d.', 2 * $componentLength, \strlen($raw)));
+            throw new CredentialException(\sprintf(
+                'Raw ECDSA signature must be %d bytes, got %d.',
+                2 * $componentLength,
+                \strlen($raw),
+            ));
         }
 
         return new self(substr($raw, 0, $componentLength), substr($raw, $componentLength));

@@ -56,7 +56,12 @@ enum CanonicalizationMethod: string
             throw new XmlException(\sprintf('Node <%s> is not attached to a document.', $node->nodeName));
         }
 
-        $canonical = @$node->C14N($this->isExclusive(), $this->withComments(), null, $this->isExclusive() ? $inclusivePrefixes : null);
+        $canonical = @$node->C14N(
+            $this->isExclusive(),
+            $this->withComments(),
+            null,
+            $this->isExclusive() ? $inclusivePrefixes : null,
+        );
 
         if (false === $canonical) {
             throw new XmlException(\sprintf('Canonicalization of <%s> failed.', $node->nodeName));

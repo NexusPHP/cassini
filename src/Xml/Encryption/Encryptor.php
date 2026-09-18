@@ -39,7 +39,8 @@ final readonly class Encryptor
     }
 
     /**
-     * Returns a detached `<xenc:EncryptedData>` owned by the element's document, with the wrapped key inline in `<ds:KeyInfo>`.
+     * Returns a detached `<xenc:EncryptedData>` owned by the element's document,
+     * with the wrapped key inline in `<ds:KeyInfo>`.
      *
      * @throws EncryptionException
      * @throws XmlException
@@ -76,7 +77,9 @@ final readonly class Encryptor
         if ($recipient instanceof Certificate) {
             $recipientKeyInfo = XmlNamespace::Signature->element($document, 'KeyInfo');
             $x509Data = XmlNamespace::Signature->element($document, 'X509Data');
-            $x509Data->appendChild(XmlNamespace::Signature->element($document, 'X509Certificate', $recipient->toBase64()));
+            $x509Data->appendChild(
+                XmlNamespace::Signature->element($document, 'X509Certificate', $recipient->toBase64()),
+            );
             $recipientKeyInfo->appendChild($x509Data);
             $encryptedKey->appendChild($recipientKeyInfo);
         }

@@ -57,7 +57,9 @@ final readonly class SignatureVerifier
 
         $canonicalizationElement = $signedInfo->requireChild(XmlNamespace::Signature, 'CanonicalizationMethod');
         $canonicalization = $this->canonicalizationMethod($canonicalizationElement->requireAttribute('Algorithm'));
-        $signatureAlgorithm = $this->signatureAlgorithm($signedInfo->requireChild(XmlNamespace::Signature, 'SignatureMethod'));
+        $signatureAlgorithm = $this->signatureAlgorithm(
+            $signedInfo->requireChild(XmlNamespace::Signature, 'SignatureMethod'),
+        );
 
         $reference = $this->singleReference($signedInfo);
         $id = $signed->requireIdentifier($idAttribute);
@@ -67,13 +69,21 @@ final readonly class SignatureVerifier
         $digestAlgorithm = $this->digestAlgorithm($reference->requireChild(XmlNamespace::Signature, 'DigestMethod'));
         $expectedDigest = $reference->requireChild(XmlNamespace::Signature, 'DigestValue')->base64();
 
-        $actualDigest = $digestAlgorithm->hash($this->canonicalizeWithoutSignature($signed, $referenceCanonicalization, $referencePrefixes));
+        $actualDigest = $digestAlgorithm->hash(
+            $this->canonicalizeWithoutSignature($signed, $referenceCanonicalization, $referencePrefixes),
+        );
 
         if (! hash_equals($expectedDigest, $actualDigest)) {
-            throw new SignatureException(\sprintf('Digest of <%s> does not match the signed digest.', $element->nodeName));
+            throw new SignatureException(\sprintf(
+                'Digest of <%s> does not match the signed digest.',
+                $element->nodeName,
+            ));
         }
 
-        $canonicalSignedInfo = $canonicalization->canonicalize($signedInfo->node, $this->readInclusivePrefixes($canonicalizationElement));
+        $canonicalSignedInfo = $canonicalization->canonicalize(
+            $signedInfo->node,
+            $this->readInclusivePrefixes($canonicalizationElement),
+        );
         $signatureValue = $signature->requireChild(XmlNamespace::Signature, 'SignatureValue')->base64();
 
         foreach ($trustedKeys as $trustedKey) {
@@ -88,7 +98,10 @@ final readonly class SignatureVerifier
             }
         }
 
-        throw new SignatureException(\sprintf('Signature on <%s> was not produced by any trusted key.', $element->nodeName));
+        throw new SignatureException(\sprintf(
+            'Signature on <%s> was not produced by any trusted key.',
+            $element->nodeName,
+        ));
     }
 
     /**
@@ -101,7 +114,10 @@ final readonly class SignatureVerifier
         return match (\count($signatures)) {
             0 => throw new SignatureException(\sprintf('Element <%s> is not signed.', $signed->node->nodeName)),
             1 => $signatures[0],
-            default => throw new SignatureException(\sprintf('Element <%s> carries more than one signature.', $signed->node->nodeName)),
+            default => throw new SignatureException(\sprintf(
+                'Element <%s> carries more than one signature.',
+                $signed->node->nodeName,
+            )),
         };
     }
 
@@ -110,7 +126,9 @@ final readonly class SignatureVerifier
      */
     private function canonicalizationMethod(string $uri): CanonicalizationMethod
     {
-        return CanonicalizationMethod::tryFrom($uri) ?? throw new UnsupportedAlgorithmException(\sprintf('Canonicalization method "%s" is not supported.', $uri));
+        return CanonicalizationMethod::tryFrom($uri) ?? throw new UnsupportedAlgorithmException(
+            \sprintf('Canonicalization method "%s" is not supported.', $uri),
+        );
     }
 
     /**
@@ -119,7 +137,9 @@ final readonly class SignatureVerifier
     private function signatureAlgorithm(Element $signatureMethod): SignatureAlgorithm
     {
         $uri = $signatureMethod->requireAttribute('Algorithm');
-        $algorithm = SignatureAlgorithm::tryFrom($uri) ?? throw new UnsupportedAlgorithmException(\sprintf('Signature algorithm "%s" is not supported.', $uri));
+        $algorithm = SignatureAlgorithm::tryFrom($uri) ?? throw new UnsupportedAlgorithmException(
+            \sprintf('Signature algorithm "%s" is not supported.', $uri),
+        );
         $this->policy->assertSignatureAlgorithmAllowed($algorithm);
 
         return $algorithm;
@@ -131,7 +151,9 @@ final readonly class SignatureVerifier
     private function digestAlgorithm(Element $digestMethod): DigestAlgorithm
     {
         $uri = $digestMethod->requireAttribute('Algorithm');
-        $algorithm = DigestAlgorithm::tryFrom($uri) ?? throw new UnsupportedAlgorithmException(\sprintf('Digest algorithm "%s" is not supported.', $uri));
+        $algorithm = DigestAlgorithm::tryFrom($uri) ?? throw new UnsupportedAlgorithmException(
+            \sprintf('Digest algorithm "%s" is not supported.', $uri),
+        );
         $this->policy->assertDigestAlgorithmAllowed($algorithm);
 
         return $algorithm;
@@ -147,7 +169,10 @@ final readonly class SignatureVerifier
         $references = $signedInfo->children(XmlNamespace::Signature, 'Reference');
 
         if (\count($references) !== 1) {
-            throw new SignatureException(\sprintf('Signature must contain exactly one <ds:Reference>, found %d.', \count($references)));
+            throw new SignatureException(\sprintf(
+                'Signature must contain exactly one <ds:Reference>, found %d.',
+                \count($references),
+            ));
         }
 
         return $references[0];
@@ -173,7 +198,8 @@ final readonly class SignatureVerifier
      */
     private function readTransforms(Element $reference): array
     {
-        $transforms = $reference->child(XmlNamespace::Signature, 'Transforms')?->children(XmlNamespace::Signature, 'Transform') ?? [];
+        $container = $reference->child(XmlNamespace::Signature, 'Transforms');
+        $transforms = $container?->children(XmlNamespace::Signature, 'Transform') ?? [];
         $canonicalization = null;
         $prefixes = [];
 
@@ -191,7 +217,10 @@ final readonly class SignatureVerifier
             $method = CanonicalizationMethod::tryFrom($uri);
 
             if (! $method instanceof CanonicalizationMethod || $canonicalization instanceof CanonicalizationMethod) {
-                throw new UnsupportedAlgorithmException(\sprintf('Transform "%s" is not allowed in a SAML signature.', $uri));
+                throw new UnsupportedAlgorithmException(\sprintf(
+                    'Transform "%s" is not allowed in a SAML signature.',
+                    $uri,
+                ));
             }
 
             $canonicalization = $method;
@@ -212,7 +241,8 @@ final readonly class SignatureVerifier
      */
     private function readInclusivePrefixes(Element $parent): array
     {
-        $prefixList = $parent->child(XmlNamespace::ExclusiveCanonicalization, 'InclusiveNamespaces')?->attribute('PrefixList') ?? '';
+        $inclusiveNamespaces = $parent->child(XmlNamespace::ExclusiveCanonicalization, 'InclusiveNamespaces');
+        $prefixList = $inclusiveNamespaces?->attribute('PrefixList') ?? '';
         $prefixes = preg_split('/\s+/', $prefixList, -1, \PREG_SPLIT_NO_EMPTY);
         \assert(\is_array($prefixes));
 
@@ -226,8 +256,11 @@ final readonly class SignatureVerifier
      *
      * @throws XmlException
      */
-    private function canonicalizeWithoutSignature(Element $signed, CanonicalizationMethod $method, array $prefixes): string
-    {
+    private function canonicalizeWithoutSignature(
+        Element $signed,
+        CanonicalizationMethod $method,
+        array $prefixes,
+    ): string {
         $document = $signed->document();
         $position = null;
 

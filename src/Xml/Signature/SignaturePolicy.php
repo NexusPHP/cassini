@@ -50,7 +50,10 @@ final readonly class SignaturePolicy
     public function assertSignatureAlgorithmAllowed(SignatureAlgorithm $algorithm): void
     {
         if (! \in_array($algorithm, $this->signatureAlgorithms, true)) {
-            throw new UnsupportedAlgorithmException(\sprintf('Signature algorithm "%s" is not allowed by the active policy.', $algorithm->value));
+            throw new UnsupportedAlgorithmException(\sprintf(
+                'Signature algorithm "%s" is not allowed by the active policy.',
+                $algorithm->value,
+            ));
         }
     }
 
@@ -60,7 +63,10 @@ final readonly class SignaturePolicy
     public function assertDigestAlgorithmAllowed(DigestAlgorithm $algorithm): void
     {
         if (! \in_array($algorithm, $this->digestAlgorithms, true)) {
-            throw new UnsupportedAlgorithmException(\sprintf('Digest algorithm "%s" is not allowed by the active policy.', $algorithm->value));
+            throw new UnsupportedAlgorithmException(\sprintf(
+                'Digest algorithm "%s" is not allowed by the active policy.',
+                $algorithm->value,
+            ));
         }
     }
 }

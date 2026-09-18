@@ -47,7 +47,8 @@ final readonly class Signer
     }
 
     /**
-     * Inserts a `<ds:Signature>` and returns it. A null `$insertBefore` places it after `<saml:Issuer>`, or first in an element that has no issuer.
+     * Inserts a `<ds:Signature>` and returns it. A null `$insertBefore` places it after `<saml:Issuer>`,
+     * or first in an element that has no issuer.
      *
      * @throws SignatureException
      * @throws XmlException
@@ -61,7 +62,11 @@ final readonly class Signer
         string $idAttribute = 'ID',
     ): \DOMElement {
         if ($this->signatureAlgorithm->keyType() !== $key->type) {
-            throw new SignatureException(\sprintf('Algorithm "%s" cannot be used with a %s key.', $this->signatureAlgorithm->value, $key->type->name));
+            throw new SignatureException(\sprintf(
+                'Algorithm "%s" cannot be used with a %s key.',
+                $this->signatureAlgorithm->value,
+                $key->type->name,
+            ));
         }
 
         $signed = new Element($element);
@@ -74,15 +79,21 @@ final readonly class Signer
             throw new SignatureException('The insertion point must be a child of the element being signed.');
         }
 
-        $digestValue = base64_encode($this->digestAlgorithm->hash($this->canonicalizationMethod->canonicalize($element, $this->inclusivePrefixes)));
+        $digestValue = base64_encode($this->digestAlgorithm->hash(
+            $this->canonicalizationMethod->canonicalize($element, $this->inclusivePrefixes),
+        ));
         $id = $signed->requireIdentifier($idAttribute);
 
         $document = $signed->document();
         $signature = XmlNamespace::Signature->element($document, 'Signature');
         $signedInfo = XmlNamespace::Signature->element($document, 'SignedInfo');
         $signature->appendChild($signedInfo);
-        $signedInfo->appendChild($this->algorithmElement($document, 'CanonicalizationMethod', $this->canonicalizationMethod->value));
-        $signedInfo->appendChild($this->algorithmElement($document, 'SignatureMethod', $this->signatureAlgorithm->value));
+        $signedInfo->appendChild(
+            $this->algorithmElement($document, 'CanonicalizationMethod', $this->canonicalizationMethod->value),
+        );
+        $signedInfo->appendChild(
+            $this->algorithmElement($document, 'SignatureMethod', $this->signatureAlgorithm->value),
+        );
 
         $reference = XmlNamespace::Signature->element($document, 'Reference');
         $reference->setAttribute('URI', \sprintf('#%s', $id));
@@ -90,7 +101,11 @@ final readonly class Signer
         $transforms = XmlNamespace::Signature->element($document, 'Transforms');
         $reference->appendChild($transforms);
         $transforms->appendChild($this->algorithmElement($document, 'Transform', self::ENVELOPED_SIGNATURE_TRANSFORM));
-        $canonicalizationTransform = $this->algorithmElement($document, 'Transform', $this->canonicalizationMethod->value);
+        $canonicalizationTransform = $this->algorithmElement(
+            $document,
+            'Transform',
+            $this->canonicalizationMethod->value,
+        );
         $transforms->appendChild($canonicalizationTransform);
 
         if ([] !== $this->inclusivePrefixes) {
@@ -107,15 +122,21 @@ final readonly class Signer
         if ($certificate instanceof Certificate) {
             $keyInfo = XmlNamespace::Signature->element($document, 'KeyInfo');
             $x509Data = XmlNamespace::Signature->element($document, 'X509Data');
-            $x509Data->appendChild(XmlNamespace::Signature->element($document, 'X509Certificate', $certificate->toBase64()));
+            $x509Data->appendChild(
+                XmlNamespace::Signature->element($document, 'X509Certificate', $certificate->toBase64()),
+            );
             $keyInfo->appendChild($x509Data);
             $signature->appendChild($keyInfo);
         }
 
         $issuer = $signed->child(XmlNamespace::Assertion, 'Issuer');
-        $element->insertBefore($signature, $insertBefore ?? ($issuer instanceof Element ? $issuer->node->nextSibling : $element->firstChild));
+        $afterIssuer = $issuer instanceof Element ? $issuer->node->nextSibling : $element->firstChild;
+        $element->insertBefore($signature, $insertBefore ?? $afterIssuer);
 
-        $signatureValue->textContent = base64_encode($key->sign($this->canonicalizationMethod->canonicalize($signedInfo), $this->signatureAlgorithm));
+        $signatureValue->textContent = base64_encode($key->sign(
+            $this->canonicalizationMethod->canonicalize($signedInfo),
+            $this->signatureAlgorithm,
+        ));
 
         return $signature;
     }

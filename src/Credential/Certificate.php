@@ -47,7 +47,10 @@ final readonly class Certificate
         $certificate = @openssl_x509_read($pem);
 
         if (false === $certificate) {
-            throw new CredentialException(\sprintf('Loading certificate failed: %s', (new OpensslErrorQueue())->drain()));
+            throw new CredentialException(\sprintf(
+                'Loading certificate failed: %s',
+                (new OpensslErrorQueue())->drain(),
+            ));
         }
 
         return new self($certificate);
@@ -58,7 +61,10 @@ final readonly class Certificate
      */
     public static function fromDer(string $der): self
     {
-        return self::fromPem(\sprintf("-----BEGIN CERTIFICATE-----\n%s\n-----END CERTIFICATE-----", base64_encode($der)));
+        return self::fromPem(\sprintf(
+            "-----BEGIN CERTIFICATE-----\n%s\n-----END CERTIFICATE-----",
+            base64_encode($der),
+        ));
     }
 
     /**
@@ -106,7 +112,10 @@ final readonly class Certificate
         $fingerprint = openssl_x509_fingerprint($this->certificate, $hashAlgorithm);
 
         if (false === $fingerprint) {
-            throw new CredentialException(\sprintf('Computing certificate fingerprint failed: %s', (new OpensslErrorQueue())->drain()));
+            throw new CredentialException(\sprintf(
+                'Computing certificate fingerprint failed: %s',
+                (new OpensslErrorQueue())->drain(),
+            ));
         }
 
         return $fingerprint;

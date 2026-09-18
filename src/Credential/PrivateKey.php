@@ -39,12 +39,19 @@ final readonly class PrivateKey
     /**
      * @throws CredentialException
      */
-    public static function fromPem(#[\SensitiveParameter] string $pem, #[\SensitiveParameter] ?string $passphrase = null): self
-    {
+    public static function fromPem(
+        #[\SensitiveParameter]
+        string $pem,
+        #[\SensitiveParameter]
+        ?string $passphrase = null,
+    ): self {
         $key = openssl_pkey_get_private($pem, $passphrase);
 
         if (false === $key) {
-            throw new CredentialException(\sprintf('Loading private key failed: %s', (new OpensslErrorQueue())->drain()));
+            throw new CredentialException(\sprintf(
+                'Loading private key failed: %s',
+                (new OpensslErrorQueue())->drain(),
+            ));
         }
 
         return new self($key);
@@ -70,7 +77,11 @@ final readonly class PrivateKey
     public function sign(string $data, SignatureAlgorithm $algorithm): string
     {
         if ($algorithm->keyType() !== $this->type) {
-            throw new CredentialException(\sprintf('Algorithm "%s" cannot be used with a %s key.', $algorithm->value, $this->type->name));
+            throw new CredentialException(\sprintf(
+                'Algorithm "%s" cannot be used with a %s key.',
+                $algorithm->value,
+                $this->type->name,
+            ));
         }
 
         $signed = openssl_sign($data, $signature, $this->key, $algorithm->digest()->hashName());
@@ -91,7 +102,11 @@ final readonly class PrivateKey
     public function decrypt(string $ciphertext, KeyTransportAlgorithm $algorithm): ?string
     {
         if ($algorithm->keyType() !== $this->type) {
-            throw new CredentialException(\sprintf('Algorithm "%s" cannot be used with a %s key.', $algorithm->value, $this->type->name));
+            throw new CredentialException(\sprintf(
+                'Algorithm "%s" cannot be used with a %s key.',
+                $algorithm->value,
+                $this->type->name,
+            ));
         }
 
         $decrypted = @openssl_private_decrypt($ciphertext, $plaintext, $this->key, $algorithm->opensslPadding());

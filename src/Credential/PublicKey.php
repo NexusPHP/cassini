@@ -39,7 +39,12 @@ final readonly class PublicKey
     public function __construct(private \OpenSSLAsymmetricKey $key)
     {
         $details = openssl_pkey_get_details($key);
-        \assert(\is_array($details) && \is_int($details['type']) && \is_int($details['bits']) && \is_string($details['key']));
+        \assert(
+            \is_array($details)
+            && \is_int($details['type'])
+            && \is_int($details['bits'])
+            && \is_string($details['key']),
+        );
         $componentLength = intdiv($details['bits'] - 1, 8) + 1;
         \assert($componentLength > 0);
 
@@ -56,7 +61,10 @@ final readonly class PublicKey
         $key = openssl_pkey_get_public($pem);
 
         if (false === $key) {
-            throw new CredentialException(\sprintf('Loading public key failed: %s', (new OpensslErrorQueue())->drain()));
+            throw new CredentialException(\sprintf(
+                'Loading public key failed: %s',
+                (new OpensslErrorQueue())->drain(),
+            ));
         }
 
         return new self($key);
@@ -68,7 +76,11 @@ final readonly class PublicKey
     public function verify(string $data, string $signature, SignatureAlgorithm $algorithm): bool
     {
         if ($algorithm->keyType() !== $this->type) {
-            throw new CredentialException(\sprintf('Algorithm "%s" cannot be verified with a %s key.', $algorithm->value, $this->type->name));
+            throw new CredentialException(\sprintf(
+                'Algorithm "%s" cannot be verified with a %s key.',
+                $algorithm->value,
+                $this->type->name,
+            ));
         }
 
         if (KeyType::Ec === $this->type) {
@@ -88,11 +100,18 @@ final readonly class PublicKey
     public function encrypt(#[\SensitiveParameter] string $plaintext, KeyTransportAlgorithm $algorithm): string
     {
         if ($algorithm->keyType() !== $this->type) {
-            throw new CredentialException(\sprintf('Algorithm "%s" cannot be used with a %s key.', $algorithm->value, $this->type->name));
+            throw new CredentialException(\sprintf(
+                'Algorithm "%s" cannot be used with a %s key.',
+                $algorithm->value,
+                $this->type->name,
+            ));
         }
 
         if (! openssl_public_encrypt($plaintext, $ciphertext, $this->key, $algorithm->opensslPadding())) {
-            throw new CredentialException(\sprintf('Key transport encryption failed: %s', (new OpensslErrorQueue())->drain()));
+            throw new CredentialException(\sprintf(
+                'Key transport encryption failed: %s',
+                (new OpensslErrorQueue())->drain(),
+            ));
         }
 
         \assert(\is_string($ciphertext));

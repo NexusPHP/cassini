@@ -46,12 +46,19 @@ final readonly class Decryptor
      * @throws UnsupportedAlgorithmException
      * @throws XmlException
      */
-    public function decrypt(\DOMElement $encryptedData, #[\SensitiveParameter] iterable $keys, iterable $detachedEncryptedKeys = []): \DOMElement
-    {
+    public function decrypt(
+        \DOMElement $encryptedData,
+        #[\SensitiveParameter]
+        iterable $keys,
+        iterable $detachedEncryptedKeys = [],
+    ): \DOMElement {
         $encrypted = new Element($encryptedData);
 
         if (! $encrypted->is(XmlNamespace::Encryption, 'EncryptedData')) {
-            throw new EncryptionException(\sprintf('Expected <xenc:EncryptedData>, found <%s>.', $encryptedData->nodeName));
+            throw new EncryptionException(\sprintf(
+                'Expected <xenc:EncryptedData>, found <%s>.',
+                $encryptedData->nodeName,
+            ));
         }
 
         $type = $encrypted->attribute('Type');
@@ -78,7 +85,9 @@ final readonly class Decryptor
     private function dataAlgorithm(Element $encrypted): DataEncryptionAlgorithm
     {
         $uri = $encrypted->requireChild(XmlNamespace::Encryption, 'EncryptionMethod')->requireAttribute('Algorithm');
-        $algorithm = DataEncryptionAlgorithm::tryFrom($uri) ?? throw new UnsupportedAlgorithmException(\sprintf('Data encryption algorithm "%s" is not supported.', $uri));
+        $algorithm = DataEncryptionAlgorithm::tryFrom($uri) ?? throw new UnsupportedAlgorithmException(
+            \sprintf('Data encryption algorithm "%s" is not supported.', $uri),
+        );
         $this->policy->assertDataAlgorithmAllowed($algorithm);
 
         return $algorithm;
@@ -125,7 +134,9 @@ final readonly class Decryptor
         return match (\count($candidates)) {
             0 => throw new EncryptionException('Encrypted data does not reference a usable <xenc:EncryptedKey>.'),
             1 => $candidates[0],
-            default => throw new EncryptionException('Encrypted data is ambiguous between several <xenc:EncryptedKey> elements.'),
+            default => throw new EncryptionException(
+                'Encrypted data is ambiguous between several <xenc:EncryptedKey> elements.',
+            ),
         };
     }
 
@@ -135,9 +146,15 @@ final readonly class Decryptor
      * @throws EncryptionException
      * @throws UnsupportedAlgorithmException
      */
-    private function unwrapContentKey(Element $encryptedKey, #[\SensitiveParameter] iterable $keys, DataEncryptionAlgorithm $dataAlgorithm): string
-    {
-        $keyTransport = $this->keyTransportAlgorithm($encryptedKey->requireChild(XmlNamespace::Encryption, 'EncryptionMethod'));
+    private function unwrapContentKey(
+        Element $encryptedKey,
+        #[\SensitiveParameter]
+        iterable $keys,
+        DataEncryptionAlgorithm $dataAlgorithm,
+    ): string {
+        $keyTransport = $this->keyTransportAlgorithm(
+            $encryptedKey->requireChild(XmlNamespace::Encryption, 'EncryptionMethod'),
+        );
         $wrappedKey = $this->readCipherValue($encryptedKey);
 
         foreach ($keys as $key) {
@@ -156,14 +173,17 @@ final readonly class Decryptor
     }
 
     /**
-     * XML Encryption §5.5.2: the OAEP digest and mask generation function default to SHA-1 and may be declared explicitly.
+     * XML Encryption §5.5.2: the OAEP digest and mask generation function default to SHA-1
+     * and may be declared explicitly.
      *
      * @throws UnsupportedAlgorithmException
      */
     private function keyTransportAlgorithm(Element $encryptionMethod): KeyTransportAlgorithm
     {
         $uri = $encryptionMethod->requireAttribute('Algorithm');
-        $algorithm = KeyTransportAlgorithm::tryFrom($uri) ?? throw new UnsupportedAlgorithmException(\sprintf('Key transport algorithm "%s" is not supported.', $uri));
+        $algorithm = KeyTransportAlgorithm::tryFrom($uri) ?? throw new UnsupportedAlgorithmException(
+            \sprintf('Key transport algorithm "%s" is not supported.', $uri),
+        );
         $this->policy->assertKeyTransportAlgorithmAllowed($algorithm);
 
         $digest = $encryptionMethod->child(XmlNamespace::Signature, 'DigestMethod')?->requireAttribute('Algorithm');
@@ -175,7 +195,10 @@ final readonly class Decryptor
         $maskGeneration = $encryptionMethod->child(XmlNamespace::Encryption11, 'MGF')?->requireAttribute('Algorithm');
 
         if (null !== $maskGeneration && KeyTransportAlgorithm::MGF1_SHA1 !== $maskGeneration) {
-            throw new UnsupportedAlgorithmException(\sprintf('OAEP mask generation function "%s" is not supported.', $maskGeneration));
+            throw new UnsupportedAlgorithmException(\sprintf(
+                'OAEP mask generation function "%s" is not supported.',
+                $maskGeneration,
+            ));
         }
 
         return $algorithm;
@@ -186,7 +209,10 @@ final readonly class Decryptor
      */
     private function readCipherValue(Element $parent): string
     {
-        $cipherValue = $parent->requireChild(XmlNamespace::Encryption, 'CipherData')->child(XmlNamespace::Encryption, 'CipherValue');
+        $cipherValue = $parent
+            ->requireChild(XmlNamespace::Encryption, 'CipherData')
+            ->child(XmlNamespace::Encryption, 'CipherValue')
+        ;
 
         if (! $cipherValue instanceof Element) {
             throw new EncryptionException('Only <xenc:CipherValue> cipher data is supported.');
@@ -200,7 +226,11 @@ final readonly class Decryptor
      */
     private function parseFragment(#[\SensitiveParameter] string $plaintext, Element $context): \DOMElement
     {
-        $wrapper = $this->loader->load(\sprintf('<root%s>%s</root>', $this->inScopeNamespaceDeclarations($context), $plaintext))->documentElement;
+        $wrapper = $this->loader->load(\sprintf(
+            '<root%s>%s</root>',
+            $this->inScopeNamespaceDeclarations($context),
+            $plaintext,
+        ))->documentElement;
         \assert($wrapper instanceof \DOMElement);
         $elements = [];
 

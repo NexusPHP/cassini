@@ -79,7 +79,16 @@ enum DataEncryptionAlgorithm: string
 
         if ($this->isAuthenticated()) {
             $iv = random_bytes(self::GCM_IV_LENGTH);
-            $ciphertext = openssl_encrypt($plaintext, $this->cipher(), $key, \OPENSSL_RAW_DATA, $iv, $tag, '', self::GCM_TAG_LENGTH);
+            $ciphertext = openssl_encrypt(
+                $plaintext,
+                $this->cipher(),
+                $key,
+                \OPENSSL_RAW_DATA,
+                $iv,
+                $tag,
+                '',
+                self::GCM_TAG_LENGTH,
+            );
             \assert(\is_string($ciphertext));
 
             return $iv.$ciphertext.$tag;
@@ -87,7 +96,13 @@ enum DataEncryptionAlgorithm: string
 
         $iv = random_bytes(self::BLOCK_SIZE);
         $padding = self::BLOCK_SIZE - (\strlen($plaintext) % self::BLOCK_SIZE);
-        $ciphertext = openssl_encrypt($plaintext.str_repeat(\chr($padding), $padding), $this->cipher(), $key, \OPENSSL_RAW_DATA | \OPENSSL_ZERO_PADDING, $iv);
+        $ciphertext = openssl_encrypt(
+            $plaintext.str_repeat(\chr($padding), $padding),
+            $this->cipher(),
+            $key,
+            \OPENSSL_RAW_DATA | \OPENSSL_ZERO_PADDING,
+            $iv,
+        );
         \assert(\is_string($ciphertext));
 
         return $iv.$ciphertext;
@@ -125,11 +140,21 @@ enum DataEncryptionAlgorithm: string
             throw new EncryptionException(self::UNDECRYPTABLE);
         }
 
-        $padded = openssl_decrypt(substr($data, self::BLOCK_SIZE), $this->cipher(), $key, \OPENSSL_RAW_DATA | \OPENSSL_ZERO_PADDING, substr($data, 0, self::BLOCK_SIZE));
+        $padded = openssl_decrypt(
+            substr($data, self::BLOCK_SIZE),
+            $this->cipher(),
+            $key,
+            \OPENSSL_RAW_DATA | \OPENSSL_ZERO_PADDING,
+            substr($data, 0, self::BLOCK_SIZE),
+        );
         \assert(\is_string($padded));
         $padding = \ord($padded[-1]);
 
-        if ($padding < 1 || $padding > self::BLOCK_SIZE || ! hash_equals(str_repeat(\chr($padding), $padding), substr($padded, -$padding))) {
+        if (
+            $padding < 1
+            || $padding > self::BLOCK_SIZE
+            || ! hash_equals(str_repeat(\chr($padding), $padding), substr($padded, -$padding))
+        ) {
             throw new EncryptionException(self::UNDECRYPTABLE);
         }
 
