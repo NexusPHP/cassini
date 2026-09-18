@@ -32,6 +32,9 @@ $ruleCustomisers = new class implements RuleCustomisationPolicyInterface {
     private const array FILES_WITH_LITERALS_NAMED_LIKE_GLOBAL_CLASSES = [
         '/src/Assertion/Attribute.php',
         '/src/Assertion/AttributeStatement.php',
+        '/src/Metadata/AttributeAuthorityDescriptor.php',
+        '/src/Metadata/IdpSsoDescriptor.php',
+        '/src/Protocol/AttributeQuery.php',
         '/structarmed.php',
     ];
 
