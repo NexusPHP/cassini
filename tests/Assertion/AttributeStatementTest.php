@@ -122,10 +122,12 @@ final class AttributeStatementTest extends TestCase
               <saml:AttributeValue>
                 <saml:NameID Format="urn:oasis:names:tc:SAML:2.0:nameid-format:persistent">opaque</saml:NameID>
               </saml:AttributeValue>
+              <saml:AttributeValue>plain</saml:AttributeValue>
             </saml:Attribute>
             XML)));
 
-        self::assertCount(1, $attribute->values);
+        self::assertCount(2, $attribute->values);
+        self::assertSame('plain', $attribute->values[1]);
 
         $value = $attribute->values[0];
 
@@ -142,8 +144,31 @@ final class AttributeStatementTest extends TestCase
               <saml:AttributeValue>
                 <saml:NameID Format="urn:oasis:names:tc:SAML:2.0:nameid-format:persistent">opaque</saml:NameID>
               </saml:AttributeValue>
+              <saml:AttributeValue>plain</saml:AttributeValue>
             </saml:Attribute>
             XML), $samples->serialize($written));
+    }
+
+    public function testAttributesOfOtherNamespacesRoundTrip(): void
+    {
+        $samples = new Samples();
+        $xml = $samples->compact(<<<'XML'
+            <saml:Attribute
+              xmlns:saml="urn:oasis:names:tc:SAML:2.0:assertion"
+              xmlns:ns0="urn:oasis:names:tc:SAML:2.0:profiles:attribute:X500"
+              Name="urn:oid:2.5.4.42"
+              ns0:Encoding="LDAP">
+              <saml:AttributeValue>Scott</saml:AttributeValue>
+            </saml:Attribute>
+            XML);
+        $attribute = Attribute::fromXml($samples->element($xml));
+
+        self::assertSame(
+            ['{urn:oasis:names:tc:SAML:2.0:profiles:attribute:X500}Encoding' => 'LDAP'],
+            $attribute->otherAttributes,
+        );
+        self::assertSame($xml, $samples->serialize($attribute->toXml(new \DOMDocument())));
+        self::assertSame([], (new Attribute('mail'))->otherAttributes);
     }
 
     public function testTextValueKeepsItsWhiteSpace(): void

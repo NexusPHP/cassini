@@ -32,6 +32,7 @@ final readonly class AuthnContext
         public null|AuthnContextClass|string $classRef = null,
         public ?string $declRef = null,
         public array $authenticatingAuthorities = [],
+        public ?Element $declaration = null,
     ) {
     }
 
@@ -40,16 +41,21 @@ final readonly class AuthnContext
      */
     public static function fromXml(Element $element): self
     {
-        if (null !== $element->child(XmlNamespace::Assertion, 'AuthnContextDecl')) {
-            throw new XmlException('Inline <saml:AuthnContextDecl> declarations are not supported.');
-        }
-
         $classRef = $element->singleChild(XmlNamespace::Assertion, 'AuthnContextClassRef')?->requireText();
         $declRef = $element->singleChild(XmlNamespace::Assertion, 'AuthnContextDeclRef')?->requireText();
+        $declaration = $element->singleChild(XmlNamespace::Assertion, 'AuthnContextDecl');
 
-        if (null === $classRef && null === $declRef) {
+        if (null !== $declaration) {
+            $element->forbidChild(
+                XmlNamespace::Assertion,
+                'AuthnContextDeclRef',
+                'must not accompany a <saml:AuthnContextDecl>',
+            );
+        }
+
+        if (null === $classRef && null === $declRef && null === $declaration) {
             throw new XmlException(\sprintf(
-                'Element <%s> must hold a class reference or a declaration reference.',
+                'Element <%s> must hold a class reference, a declaration or a declaration reference.',
                 $element->node->nodeName,
             ));
         }
@@ -58,6 +64,7 @@ final readonly class AuthnContext
             null === $classRef ? null : AuthnContextClass::tryFrom($classRef) ?? $classRef,
             $declRef,
             $element->texts(XmlNamespace::Assertion, 'AuthenticatingAuthority'),
+            $declaration,
         );
     }
 
@@ -65,6 +72,7 @@ final readonly class AuthnContext
     {
         return (new ElementBuilder(XmlNamespace::Assertion->element($document, 'AuthnContext')))
             ->texts(XmlNamespace::Assertion, 'AuthnContextClassRef', $this->classRef)
+            ->import($this->declaration)
             ->texts(XmlNamespace::Assertion, 'AuthnContextDeclRef', $this->declRef)
             ->texts(XmlNamespace::Assertion, 'AuthenticatingAuthority', ...$this->authenticatingAuthorities)
             ->node

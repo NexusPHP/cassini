@@ -28,12 +28,14 @@ final readonly class Attribute
 {
     /**
      * @param list<null|Element|string> $values
+     * @param array<string, string>     $otherAttributes Values keyed by `{namespace}localName`
      */
     public function __construct(
         public string $name,
         public array $values = [],
         public null|AttributeNameFormat|string $nameFormat = null,
         public ?string $friendlyName = null,
+        public array $otherAttributes = [],
     ) {
     }
 
@@ -58,69 +60,39 @@ final readonly class Attribute
             ),
             $element->enumAttribute('NameFormat', AttributeNameFormat::class),
             $element->attribute('FriendlyName'),
+            $element->otherAttributes(),
         );
     }
 
     public function toXml(\DOMDocument $document): \DOMElement
     {
-        return (new ElementBuilder(XmlNamespace::Assertion->element($document, 'Attribute')))
+        $builder = (new ElementBuilder(XmlNamespace::Assertion->element($document, 'Attribute')))
             ->attribute('Name', $this->name)
             ->attribute('NameFormat', $this->nameFormat)
             ->attribute('FriendlyName', $this->friendlyName)
-            ->append(...array_map(
-                fn(null|Element|string $value): \DOMElement => $this->valueToXml($document, $value),
-                $this->values,
-            ))
-            ->node
+            ->otherAttributes($this->otherAttributes)
         ;
-    }
 
-    private function valueToXml(\DOMDocument $document, null|Element|string $value): \DOMElement
-    {
-        if ($value instanceof Element) {
-            $imported = $document->importNode($value->node, true);
-            \assert($imported instanceof \DOMElement);
+        foreach ($this->values as $value) {
+            if ($value instanceof Element) {
+                $builder->import($value);
 
-            $this->declareTypePrefixes($value->node, $imported);
-
-            return $imported;
-        }
-
-        $element = XmlNamespace::Assertion->element($document, 'AttributeValue', $value ?? '');
-
-        if (null === $value) {
-            $element->setAttributeNS(
-                XmlNamespace::SchemaInstance->value,
-                XmlNamespace::SchemaInstance->qualify('nil'),
-                'true',
-            );
-        }
-
-        return $element;
-    }
-
-    /**
-     * Declares on `$imported` the prefixes that `xsi:type` values inside `$source` rely on,
-     * which `importNode()` leaves behind on ancestors.
-     */
-    private function declareTypePrefixes(\DOMElement $source, \DOMElement $imported): void
-    {
-        foreach ([$source, ...$source->getElementsByTagName('*')] as $typed) {
-            $prefix = strstr($typed->getAttributeNS(XmlNamespace::SchemaInstance->value, 'type'), ':', true);
-
-            if (false === $prefix) {
                 continue;
             }
 
-            $namespace = $typed->lookupNamespaceURI($prefix);
+            $text = XmlNamespace::Assertion->element($document, 'AttributeValue', $value ?? '');
 
-            if (null !== $namespace) {
-                $imported->setAttributeNS(
-                    XmlNamespace::Xmlns->value,
-                    XmlNamespace::Xmlns->qualify($prefix),
-                    $namespace,
+            if (null === $value) {
+                $text->setAttributeNS(
+                    XmlNamespace::SchemaInstance->value,
+                    XmlNamespace::SchemaInstance->qualify('nil'),
+                    'true',
                 );
             }
+
+            $builder->append($text);
         }
+
+        return $builder->node;
     }
 }

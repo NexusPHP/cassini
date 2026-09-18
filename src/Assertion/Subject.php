@@ -31,6 +31,7 @@ final readonly class Subject
     public function __construct(
         public ?NameId $nameId = null,
         public array $confirmations = [],
+        public ?Element $baseId = null,
     ) {
     }
 
@@ -43,18 +44,24 @@ final readonly class Subject
 
         $nameId = $element->singleChild(XmlNamespace::Assertion, 'NameID');
 
+        if (null !== $nameId) {
+            $element->forbidChild(XmlNamespace::Assertion, 'BaseID', 'must not accompany a <saml:NameID>');
+        }
+
         return new self(
             null === $nameId ? null : NameId::fromXml($nameId),
             array_map(
                 SubjectConfirmation::fromXml(...),
                 $element->children(XmlNamespace::Assertion, 'SubjectConfirmation'),
             ),
+            $element->singleChild(XmlNamespace::Assertion, 'BaseID'),
         );
     }
 
     public function toXml(\DOMDocument $document): \DOMElement
     {
         return (new ElementBuilder(XmlNamespace::Assertion->element($document, 'Subject')))
+            ->import($this->baseId)
             ->append($this->nameId?->toXml($document))
             ->append(...array_map(
                 static fn(SubjectConfirmation $confirmation): \DOMElement => $confirmation->toXml($document),

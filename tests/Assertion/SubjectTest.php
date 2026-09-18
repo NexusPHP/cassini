@@ -175,10 +175,86 @@ final class SubjectTest extends TestCase
             'Element <saml:SubjectConfirmation> has more than one <saml:SubjectConfirmationData> child.',
         ];
 
-        yield 'key information' => [
-            '<saml:SubjectConfirmationData><ds:KeyInfo xmlns:ds="http://www.w3.org/2000/09/xmldsig#"/></saml:SubjectConfirmationData>',
-            'Content <ds:KeyInfo> of <saml:SubjectConfirmationData> is not supported.',
+        yield 'repeated base identifier' => [
+            '<saml:BaseID/><saml:BaseID/>',
+            'Element <saml:SubjectConfirmation> has more than one <saml:BaseID> child.',
         ];
+
+        yield 'base identifier beside a name identifier' => [
+            '<saml:BaseID/><saml:NameID>a</saml:NameID>',
+            'Child <saml:BaseID> of <saml:SubjectConfirmation> must not accompany a <saml:NameID>.',
+        ];
+    }
+
+    #[DataProvider('provideSubjectRejectsBaseIdCases')]
+    public function testSubjectRejectsBaseId(string $children, string $message): void
+    {
+        $this->expectException(XmlException::class);
+        $this->expectExceptionMessage($message);
+
+        Subject::fromXml((new Samples())->element(\sprintf('<saml:Subject>%s</saml:Subject>', $children)));
+    }
+
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public static function provideSubjectRejectsBaseIdCases(): iterable
+    {
+        yield 'repeated' => [
+            '<saml:BaseID/><saml:BaseID/>',
+            'Element <saml:Subject> has more than one <saml:BaseID> child.',
+        ];
+
+        yield 'beside a name identifier' => [
+            '<saml:BaseID/><saml:NameID>a</saml:NameID>',
+            'Child <saml:BaseID> of <saml:Subject> must not accompany a <saml:NameID>.',
+        ];
+    }
+
+    public function testBaseIdAndHolderOfKeyContentRoundTrip(): void
+    {
+        $samples = new Samples();
+        $xml = $samples->compact(<<<'XML'
+            <saml:Subject xmlns:saml="urn:oasis:names:tc:SAML:2.0:assertion">
+              <saml:BaseID
+                xmlns:ext="urn:example:ext"
+                xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                xsi:type="ext:CardId">42</saml:BaseID>
+              <saml:SubjectConfirmation
+                xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                xmlns:ns0="urn:example:ext"
+                xmlns:ds="http://www.w3.org/2000/09/xmldsig#"
+                Method="urn:oasis:names:tc:SAML:2.0:cm:holder-of-key">
+                <saml:BaseID
+                  xmlns:ext="urn:example:ext"
+                  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                  xsi:type="ext:CardId">43</saml:BaseID>
+                <saml:SubjectConfirmationData
+                  xmlns:ns0="urn:example:ext"
+                  xmlns:ds="http://www.w3.org/2000/09/xmldsig#"
+                  Recipient="https://sp.example.com/acs"
+                  ns0:Channel="tls">
+                  <ds:KeyInfo xmlns:ds="http://www.w3.org/2000/09/xmldsig#">
+                    <ds:KeyName>sp-key</ds:KeyName>
+                  </ds:KeyInfo>
+                  <ds:KeyInfo xmlns:ds="http://www.w3.org/2000/09/xmldsig#">
+                    <ds:KeyName>other-key</ds:KeyName>
+                  </ds:KeyInfo>
+                </saml:SubjectConfirmationData>
+              </saml:SubjectConfirmation>
+            </saml:Subject>
+            XML);
+        $subject = Subject::fromXml($samples->element($xml));
+        $confirmation = $subject->confirmations[0];
+
+        self::assertNull($subject->nameId);
+        self::assertSame('42', $subject->baseId?->text());
+        self::assertNull($confirmation->nameId);
+        self::assertSame('43', $confirmation->baseId?->text());
+        self::assertSame(['{urn:example:ext}Channel' => 'tls'], $confirmation->data?->otherAttributes);
+        self::assertCount(2, $confirmation->data->content);
+        self::assertSame('other-key', $confirmation->data->content[1]->node->textContent);
+        self::assertSame($xml, $samples->serialize($subject->toXml(new \DOMDocument())));
     }
 
     public function testConfirmationDataAllowsTextAndComments(): void
@@ -186,6 +262,8 @@ final class SubjectTest extends TestCase
         $data = SubjectConfirmationData::fromXml((new Samples())->element('<saml:SubjectConfirmationData Recipient="https://sp.example.com/acs"> <!-- none --> </saml:SubjectConfirmationData>'));
 
         self::assertSame('https://sp.example.com/acs', $data->recipient);
+        self::assertSame([], $data->content);
+        self::assertSame([], $data->otherAttributes);
     }
 
     public function testConfirmationRequiresMethod(): void

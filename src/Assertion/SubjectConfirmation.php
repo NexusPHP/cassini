@@ -29,6 +29,7 @@ final readonly class SubjectConfirmation
         public ConfirmationMethod|string $method,
         public ?SubjectConfirmationData $data = null,
         public ?NameId $nameId = null,
+        public ?Element $baseId = null,
     ) {
     }
 
@@ -39,14 +40,18 @@ final readonly class SubjectConfirmation
     {
         $element->forbidChild(XmlNamespace::Assertion, 'EncryptedID', 'must be decrypted first');
 
-        $method = $element->requireAttribute('Method');
         $data = $element->singleChild(XmlNamespace::Assertion, 'SubjectConfirmationData');
         $nameId = $element->singleChild(XmlNamespace::Assertion, 'NameID');
 
+        if (null !== $nameId) {
+            $element->forbidChild(XmlNamespace::Assertion, 'BaseID', 'must not accompany a <saml:NameID>');
+        }
+
         return new self(
-            ConfirmationMethod::tryFrom($method) ?? $method,
+            $element->requireEnumAttribute('Method', ConfirmationMethod::class),
             null === $data ? null : SubjectConfirmationData::fromXml($data),
             null === $nameId ? null : NameId::fromXml($nameId),
+            $element->singleChild(XmlNamespace::Assertion, 'BaseID'),
         );
     }
 
@@ -54,6 +59,7 @@ final readonly class SubjectConfirmation
     {
         return (new ElementBuilder(XmlNamespace::Assertion->element($document, 'SubjectConfirmation')))
             ->attribute('Method', $this->method)
+            ->import($this->baseId)
             ->append($this->nameId?->toXml($document), $this->data?->toXml($document))
             ->node
         ;

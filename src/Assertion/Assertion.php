@@ -28,8 +28,10 @@ final readonly class Assertion
     public const string VERSION = '2.0';
 
     /**
-     * @param list<AuthnStatement>     $authnStatements
-     * @param list<AttributeStatement> $attributeStatements
+     * @param list<AuthnStatement>         $authnStatements
+     * @param list<AttributeStatement>     $attributeStatements
+     * @param list<AuthzDecisionStatement> $authzDecisionStatements
+     * @param list<Element>                $otherStatements         `<saml:Statement>` elements of an extension type
      */
     public function __construct(
         public string $id,
@@ -39,6 +41,9 @@ final readonly class Assertion
         public ?Conditions $conditions = null,
         public array $authnStatements = [],
         public array $attributeStatements = [],
+        public ?Advice $advice = null,
+        public array $authzDecisionStatements = [],
+        public array $otherStatements = [],
     ) {
     }
 
@@ -58,6 +63,7 @@ final readonly class Assertion
 
         $subject = $element->singleChild(XmlNamespace::Assertion, 'Subject');
         $conditions = $element->singleChild(XmlNamespace::Assertion, 'Conditions');
+        $advice = $element->singleChild(XmlNamespace::Assertion, 'Advice');
 
         return new self(
             $element->requireNcNameAttribute('ID'),
@@ -70,6 +76,12 @@ final readonly class Assertion
                 AttributeStatement::fromXml(...),
                 $element->children(XmlNamespace::Assertion, 'AttributeStatement'),
             ),
+            null === $advice ? null : Advice::fromXml($advice),
+            array_map(
+                AuthzDecisionStatement::fromXml(...),
+                $element->children(XmlNamespace::Assertion, 'AuthzDecisionStatement'),
+            ),
+            $element->children(XmlNamespace::Assertion, 'Statement'),
         );
     }
 
@@ -83,10 +95,16 @@ final readonly class Assertion
                 $this->issuer->toXml($document, 'Issuer'),
                 $this->subject?->toXml($document),
                 $this->conditions?->toXml($document),
+                $this->advice?->toXml($document),
             )
+            ->import(...$this->otherStatements)
             ->append(...array_map(
                 static fn(AuthnStatement $statement): \DOMElement => $statement->toXml($document),
                 $this->authnStatements,
+            ))
+            ->append(...array_map(
+                static fn(AuthzDecisionStatement $statement): \DOMElement => $statement->toXml($document),
+                $this->authzDecisionStatements,
             ))
             ->append(...array_map(
                 static fn(AttributeStatement $statement): \DOMElement => $statement->toXml($document),

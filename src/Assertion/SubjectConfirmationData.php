@@ -22,15 +22,22 @@ use Nexus\Cassini\Xml\XmlNamespace;
  * Constraints under which a subject confirmation holds.
  *
  * @see https://docs.oasis-open.org/security/saml/v2.0/saml-core-2.0-os.pdf SAML core §2.4.1.2
+ * @see https://docs.oasis-open.org/security/saml/v2.0/saml-core-2.0-os.pdf SAML core §2.4.1.3
  */
 final readonly class SubjectConfirmationData
 {
+    /**
+     * @param list<Element>         $content
+     * @param array<string, string> $otherAttributes Values keyed by `{namespace}localName`
+     */
     public function __construct(
         public ?\DateTimeImmutable $notBefore = null,
         public ?\DateTimeImmutable $notOnOrAfter = null,
         public ?string $recipient = null,
         public ?string $inResponseTo = null,
         public ?string $address = null,
+        public array $content = [],
+        public array $otherAttributes = [],
     ) {
     }
 
@@ -39,22 +46,14 @@ final readonly class SubjectConfirmationData
      */
     public static function fromXml(Element $element): self
     {
-        $content = $element->childElements()[0] ?? null;
-
-        if ($content instanceof Element) {
-            throw new XmlException(\sprintf(
-                'Content <%s> of <%s> is not supported.',
-                $content->node->nodeName,
-                $element->node->nodeName,
-            ));
-        }
-
         return new self(
             $element->dateTimeAttribute('NotBefore'),
             $element->dateTimeAttribute('NotOnOrAfter'),
             $element->attribute('Recipient'),
             $element->attribute('InResponseTo'),
             $element->attribute('Address'),
+            $element->childElements(),
+            $element->otherAttributes(),
         );
     }
 
@@ -66,6 +65,8 @@ final readonly class SubjectConfirmationData
             ->attribute('Recipient', $this->recipient)
             ->attribute('InResponseTo', $this->inResponseTo)
             ->attribute('Address', $this->address)
+            ->otherAttributes($this->otherAttributes)
+            ->import(...$this->content)
             ->node
         ;
     }

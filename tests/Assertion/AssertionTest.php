@@ -20,7 +20,9 @@ use Nexus\Cassini\Assertion\AudienceRestriction;
 use Nexus\Cassini\Assertion\AuthnContext;
 use Nexus\Cassini\Assertion\AuthnContextClass;
 use Nexus\Cassini\Assertion\AuthnStatement;
+use Nexus\Cassini\Assertion\AuthzDecisionStatement;
 use Nexus\Cassini\Assertion\Conditions;
+use Nexus\Cassini\Assertion\Decision;
 use Nexus\Cassini\Assertion\NameId;
 use Nexus\Cassini\Assertion\NameIdFormat;
 use Nexus\Cassini\Assertion\Subject;
@@ -106,6 +108,51 @@ final class AssertionTest extends TestCase
         self::assertNull($read->conditions);
         self::assertSame([], $read->authnStatements);
         self::assertSame([], $read->attributeStatements);
+    }
+
+    public function testAdviceAndTheOtherStatementKindsRoundTrip(): void
+    {
+        $samples = new Samples();
+        $xml = $samples->compact(<<<'XML'
+            <saml:Assertion xmlns:saml="urn:oasis:names:tc:SAML:2.0:assertion"
+              ID="_a" Version="2.0" IssueInstant="2026-09-15T12:00:00Z">
+              <saml:Issuer>https://idp.example.com</saml:Issuer>
+              <saml:Advice>
+                <saml:AssertionIDRef>_earlier-1</saml:AssertionIDRef>
+              </saml:Advice>
+              <saml:Statement
+                xmlns:ext="urn:example:ext"
+                xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                xsi:type="ext:RiskStatement">low</saml:Statement>
+              <saml:AuthzDecisionStatement Resource="urn:r" Decision="Indeterminate">
+                <saml:Action Namespace="urn:example:actions">export</saml:Action>
+              </saml:AuthzDecisionStatement>
+              <saml:AuthzDecisionStatement Resource="urn:s" Decision="Deny">
+                <saml:Action Namespace="urn:example:actions">delete</saml:Action>
+              </saml:AuthzDecisionStatement>
+            </saml:Assertion>
+            XML);
+        $assertion = Assertion::fromXml($samples->element($xml));
+
+        self::assertSame($xml, $samples->serialize($assertion->toXml(new \DOMDocument())));
+        self::assertSame(['_earlier-1'], $assertion->advice?->assertionIdRefs);
+        self::assertCount(1, $assertion->otherStatements);
+        self::assertSame('low', $assertion->otherStatements[0]->text());
+        self::assertSame(
+            [Decision::Indeterminate, Decision::Deny],
+            array_map(
+                static fn(AuthzDecisionStatement $statement): Decision => $statement->decision,
+                $assertion->authzDecisionStatements,
+            ),
+        );
+
+        $minimal = Assertion::fromXml($samples->element(
+            '<saml:Assertion ID="_a" Version="2.0" IssueInstant="2026-09-15T12:00:00Z"><saml:Issuer>i</saml:Issuer></saml:Assertion>',
+        ));
+
+        self::assertNull($minimal->advice);
+        self::assertSame([], $minimal->authzDecisionStatements);
+        self::assertSame([], $minimal->otherStatements);
     }
 
     public function testReadsTheSharedSampleResponse(): void

@@ -141,6 +141,35 @@ final class AuthnStatementTest extends TestCase
         self::assertSame($xml, $samples->serialize($context->toXml(new \DOMDocument())));
     }
 
+    public function testContextWithAnInlineDeclaration(): void
+    {
+        $samples = new Samples();
+        $xml = $samples->compact(<<<'XML'
+            <saml:AuthnContext xmlns:saml="urn:oasis:names:tc:SAML:2.0:assertion">
+              <saml:AuthnContextClassRef>urn:example:class</saml:AuthnContextClassRef>
+              <saml:AuthnContextDecl xmlns:ac="urn:example:ac">
+                <ac:Password xmlns:ac="urn:example:ac" Length="12"/>
+              </saml:AuthnContextDecl>
+              <saml:AuthenticatingAuthority>https://upstream.example.com</saml:AuthenticatingAuthority>
+            </saml:AuthnContext>
+            XML);
+        $context = AuthnContext::fromXml($samples->element($xml));
+
+        self::assertSame('urn:example:class', $context->classRef);
+        self::assertNull($context->declRef);
+        self::assertSame('AuthnContextDecl', $context->declaration?->node->localName);
+        self::assertSame($xml, $samples->serialize($context->toXml(new \DOMDocument())));
+    }
+
+    public function testContextWithOnlyAnInlineDeclaration(): void
+    {
+        $samples = new Samples();
+        $context = AuthnContext::fromXml($samples->element('<saml:AuthnContext><saml:AuthnContextDecl/></saml:AuthnContext>'));
+
+        self::assertNull($context->classRef);
+        self::assertNotNull($context->declaration);
+    }
+
     #[DataProvider('provideContextRejectsCases')]
     public function testContextRejects(string $xml, string $message): void
     {
@@ -157,12 +186,17 @@ final class AuthnStatementTest extends TestCase
     {
         yield 'no reference' => [
             '<saml:AuthnContext><saml:AuthenticatingAuthority>https://upstream.example.com</saml:AuthenticatingAuthority></saml:AuthnContext>',
-            'Element <saml:AuthnContext> must hold a class reference or a declaration reference.',
+            'Element <saml:AuthnContext> must hold a class reference, a declaration or a declaration reference.',
         ];
 
-        yield 'inline declaration' => [
-            '<saml:AuthnContext><saml:AuthnContextClassRef>urn:example:class</saml:AuthnContextClassRef><saml:AuthnContextDecl/></saml:AuthnContext>',
-            'Inline <saml:AuthnContextDecl> declarations are not supported.',
+        yield 'declaration beside a declaration reference' => [
+            '<saml:AuthnContext><saml:AuthnContextDecl/><saml:AuthnContextDeclRef>urn:a</saml:AuthnContextDeclRef></saml:AuthnContext>',
+            'Child <saml:AuthnContextDeclRef> of <saml:AuthnContext> must not accompany a <saml:AuthnContextDecl>.',
+        ];
+
+        yield 'repeated declaration' => [
+            '<saml:AuthnContext><saml:AuthnContextDecl/><saml:AuthnContextDecl/></saml:AuthnContext>',
+            'Element <saml:AuthnContext> has more than one <saml:AuthnContextDecl> child.',
         ];
 
         yield 'repeated class reference' => [
