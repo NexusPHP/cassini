@@ -15,6 +15,8 @@ Cassini is a SAML 2.0 library for PHP.
 - [Decrypt an element](how-to/decrypt-an-element.md)
 - [Build a message](how-to/build-a-message.md)
 - [Read a message](how-to/read-a-message.md)
+- [Read metadata](how-to/read-metadata.md)
+- [Publish metadata](how-to/publish-metadata.md)
 
 ## Reference
 
@@ -24,6 +26,7 @@ Cassini is a SAML 2.0 library for PHP.
 - [Credentials](reference/credentials.md)
 - [Assertion models](reference/assertion.md)
 - [Protocol models](reference/protocol.md)
+- [Metadata models](reference/metadata.md)
 - [Exceptions](reference/exceptions.md)
 
 ## Explanation
