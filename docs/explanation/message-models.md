@@ -1,0 +1,58 @@
+# Message models
+
+## Immutable objects
+
+Each model is `final readonly`. A model cannot change after you make it. To get a different message, make a new object.
+
+An immutable message is safe to give to other code. No code can change the properties of an assertion after your application examined it.
+
+There is one exception. A structured attribute value is an `Element`, and its `node` property is a `DOMElement` that code can change. Refer to [Attribute values](#attribute-values).
+
+## Enum or string
+
+SAML identifies many things with URIs: name identifier formats, authentication context classes, status codes. The specification defines some values, but it permits other values too. Federations and products define their own.
+
+An enum type alone rejects valid messages. A string type alone makes your code compare long URIs, and static analysis cannot find an error in a URI.
+
+Thus the type is an enum or a string, for example `NameIdFormat|string|null`. `fromXml()` gives the enum case if SAML defines the URI. If not, it gives the string. You can compare with `===` in the two cases.
+
+Two values are closed sets: the top-level status code (core section 3.2.2.2) and the `Comparison` attribute. `fromXml()` throws for a value that is not in the set.
+
+## No signatures and no encrypted elements
+
+A model does not contain a `<ds:Signature>` or an encrypted element. Signatures and encryption apply to the XML, not to the objects. Refer to the [security model](security-model.md).
+
+`toXml()` makes only the SAML structure. Add the signature to the DOM after `toXml()`.
+
+## Dates
+
+SAML requires UTC for all time values (core section 1.3.3). `fromXml()` accepts only values that end with `Z`. It rejects dates that do not exist, such as February 30.
+
+`toXml()` changes each date to UTC. It writes the fraction of a second, to the microsecond, only if the fraction is not zero. Thus a date that you read and write again does not change.
+
+## Strict structure
+
+The library does not validate a message against the XML schema. `fromXml()` does these checks as an alternative:
+
+- A child that the schema permits only one time must not occur more than one time. A reader that uses the first of two `<saml:Conditions>` elements lets an attacker add a second element that your application does not see.
+- A condition that the library does not understand makes `fromXml()` throw. Core section 2.5.1.1 makes such an assertion not valid.
+- Content that the library cannot examine makes `fromXml()` throw. Examples are the `<ds:KeyInfo>` of a holder-of-key confirmation and an inline `<saml:AuthnContextDecl>`. A reader that ignores this content lets your application accept an assertion although a part of it was not examined.
+- A string or a URI must have a character that is not white space (core section 1.3.1).
+
+The library keeps the white space of text values. A name identifier with a space at the end is a different identifier.
+
+## Attribute values
+
+SAML permits any XML in `<saml:AttributeValue>`. Most values are text. Some federations send structured values, for example a `<saml:NameID>` inside `eduPersonTargetedID`.
+
+Thus a value is a `string`, `null` for `xsi:nil`, or the `Element` when the value has child elements. With the `Element`, you can read the structure that your federation defines.
+
+## One class for `<saml:NameID>` and `<saml:Issuer>`
+
+The two elements have the same schema type, `NameIDType`. The `NameId` class is for the two. Only the element name is different, thus `NameId::toXml()` accepts the name as its second argument.
+
+## Parts of SAML that have no model
+
+These parts have no model: `<samlp:Scoping>`, `<samlp:Extensions>`, `<saml:Advice>`, `<saml:AuthzDecisionStatement>`, `<saml:BaseID>` and `<samlp:StatusDetail>`. `fromXml()` ignores them. `toXml()` does not write them.
+
+A constructor does not examine its arguments. For example, you can make a `RequestedAuthnContext` that has no reference, and `toXml()` writes it. The PHPDoc types give the constraints that static analysis can examine.

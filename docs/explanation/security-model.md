@@ -1,0 +1,73 @@
+# Security model
+
+A SAML message comes through the browser of the user. Thus an attacker can change each byte of the message before your application receives it. This page gives the attacks that the library prevents and the method for each.
+
+## The sequence: load, verify, decrypt, read
+
+1. `DocumentLoader` parses the XML.
+2. `SignatureVerifier` verifies the signature on the DOM.
+3. `Decryptor` decrypts the encrypted elements on the DOM.
+4. `fromXml()` reads the DOM into models.
+
+The models do not contain signatures or encrypted elements. `fromXml()` throws if an encrypted element stays in the message. This makes it difficult to read content before steps 2 and 3 are complete.
+
+The signature applies to the canonical bytes of the DOM. A model that is written again does not always give the same bytes. Thus verification uses the DOM that the loader made.
+
+## XML parser attacks
+
+A document type declaration can define entities. Entities can read local files, send requests to other servers, or use all the memory.
+
+`DocumentLoader` rejects each document that has a document type declaration. It examines the parsed document, not the text, because a text search does not find a declaration in a different encoding such as UTF-16. The loader also refuses network access and sets a limit on the input size.
+
+## Trust in `<ds:KeyInfo>`
+
+A signature can contain the certificate of the signer in `<ds:KeyInfo>`. An attacker can sign a false message with a private key of the attacker and put the related certificate in `<ds:KeyInfo>`. If a library verifies the signature with that certificate, the false message is accepted.
+
+`SignatureVerifier` does not read `<ds:KeyInfo>`. It uses only the keys that you give to `verify()`.
+
+## Signature wrapping
+
+In a signature wrapping attack, the attacker keeps the signed element in the document but moves it. The attacker then adds a false element in the position that the application reads. The signature stays valid, but the application reads the false element.
+
+The library prevents this attack with these rules:
+
+- The signature must be a direct child of the element that you verify.
+- The signature must have one reference, and the reference must point to the `ID` of that element.
+- The `ID` must be unique in the document.
+- The reference can have only the enveloped signature transform and one canonicalization transform.
+
+The result is that a valid signature always applies to the element that you gave to `verify()`. Read only that element.
+
+## Comments in text
+
+An attacker can put an XML comment in a text value, for example `admin@example.com<!---->.evil.com`. Canonicalization without comments removes the comment, thus the signature stays valid. A library that reads only the first text node gets `admin@example.com`.
+
+`Element::text()` joins all the text nodes and ignores comments. It throws if the element has child elements.
+
+## Weak algorithms
+
+`SignaturePolicy` rejects SHA-1 by default. You can permit SHA-1 for an identity provider that needs it.
+
+The library does not support RSA PKCS#1 v1.5 key transport, because it permits the Bleichenbacher attack.
+
+## Padding oracle on AES-CBC
+
+AES-CBC has no integrity protection. Some services show different errors for incorrect padding and for incorrect XML. An attacker can send many changed messages to such a service and decrypt the content from the differences.
+
+The library has two protections:
+
+- `EncryptionPolicy` accepts only AES-GCM by default. AES-GCM rejects changed ciphertext.
+- Each failure that depends on the private key or on the decrypted content has the same exception type and the same message. A failure in the structure of the XML has its own message, because it gives no data about the key or the content.
+
+If you permit AES-CBC, show the same error to the sender for each failure. Do not send the exception message to the browser.
+
+## What the library does not do
+
+The models give the structure of a message. The library does not examine these items:
+
+- Validity periods (`NotBefore`, `NotOnOrAfter`)
+- Audience restrictions
+- The `Recipient`, `Destination` and `InResponseTo` values
+- Assertions that were used before
+
+Your application must examine these items.

@@ -22,49 +22,31 @@ Cassini is a SAML 2.0 library for service providers and identity providers.
 composer require nexusphp/cassini
 ```
 
-## Usage
-
-### Signing and verifying
+## Example
 
 ```php
 use Nexus\Cassini\Credential\Certificate;
-use Nexus\Cassini\Credential\PrivateKey;
+use Nexus\Cassini\Protocol\Response;
 use Nexus\Cassini\Xml\DocumentLoader;
+use Nexus\Cassini\Xml\Element;
 use Nexus\Cassini\Xml\Signature\SignatureVerifier;
-use Nexus\Cassini\Xml\Signature\Signer;
 
-$response = (new DocumentLoader())->load($xml)->documentElement;
-$issuer = $response->firstElementChild;
+$root = (new DocumentLoader())->load($xml)->documentElement;
 
-(new Signer())->sign($response, PrivateKey::fromFile('sp.key'), Certificate::fromFile('sp.crt'), $issuer->nextSibling);
+(new SignatureVerifier())->verify($root, [Certificate::fromFile('idp.crt')]);
 
-$verified = (new SignatureVerifier())->verify($response, [Certificate::fromFile('idp.crt')]);
+$response = Response::fromXml(new Element($root));
+$nameId = $response->assertions[0]->subject?->nameId;
 ```
 
-Verification trusts only the keys you pass in. `<ds:KeyInfo>` inside the signature is never used as a trust anchor, and signatures that reference anything other than the element being verified are rejected.
+## Documentation
 
-### Encrypting and decrypting
+The documentation is in [`docs/`](docs/index.md).
 
-```php
-use Nexus\Cassini\Xml\Encryption\Decryptor;
-use Nexus\Cassini\Xml\Encryption\Encryptor;
-
-$encryptedData = (new Encryptor())->encrypt($assertion, Certificate::fromFile('sp.crt'));
-$assertion->parentNode->replaceChild($encryptedData, $assertion);
-
-$assertion = (new Decryptor())->decrypt($encryptedData, [PrivateKey::fromFile('sp.key')]);
-```
-
-Decryption accepts AES-GCM only by default. Identity providers that still send AES-CBC, such as Microsoft Entra ID, need an explicit policy:
-
-```php
-use Nexus\Cassini\Xml\Encryption\DataEncryptionAlgorithm;
-use Nexus\Cassini\Xml\Encryption\EncryptionPolicy;
-
-$decryptor = new Decryptor(new EncryptionPolicy(DataEncryptionAlgorithm::cases()));
-```
-
-Every failure after the content key is unwrapped, including unparseable plaintext, surfaces as the same `EncryptionException` message so that the service provider cannot be used as a padding oracle.
+- [Tutorial: sign and read your first message](docs/tutorials/first-signed-message.md)
+- [How-to guides](docs/index.md#how-to-guides)
+- [Reference](docs/index.md#reference)
+- [Explanation: security model](docs/explanation/security-model.md)
 
 ## License
 
