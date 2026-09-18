@@ -15,6 +15,7 @@ namespace Nexus\Cassini\Xml\Encryption;
 
 use Nexus\Cassini\Credential\Certificate;
 use Nexus\Cassini\Credential\PublicKey;
+use Nexus\Cassini\Exception\CredentialException;
 use Nexus\Cassini\Exception\EncryptionException;
 use Nexus\Cassini\Exception\XmlException;
 use Nexus\Cassini\Xml\CanonicalizationMethod;
@@ -53,7 +54,12 @@ final readonly class Encryptor
         $contentKey = $this->dataAlgorithm->generateKey();
         $plaintext = CanonicalizationMethod::InclusiveWithComments->canonicalize($element);
         $ciphertext = $this->dataAlgorithm->encrypt($plaintext, $contentKey);
-        $wrappedKey = $publicKey->encrypt($contentKey, $this->keyTransportAlgorithm);
+
+        try {
+            $wrappedKey = $publicKey->encrypt($contentKey, $this->keyTransportAlgorithm);
+        } catch (CredentialException $e) {
+            throw new EncryptionException($e->getMessage(), previous: $e);
+        }
 
         $encryptedData = XmlNamespace::Encryption->element($document, 'EncryptedData');
         $encryptedData->setAttribute('Type', self::TYPE_ELEMENT);
