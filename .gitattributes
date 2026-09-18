@@ -8,3 +8,4 @@ infection.json5         export-ignore
 phpstan-baseline.php    export-ignore
 phpstan.dist.neon       export-ignore
 phpunit.dist.xml        export-ignore
+structarmed.php         export-ignore

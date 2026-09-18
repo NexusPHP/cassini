@@ -22,13 +22,17 @@ $finder = Finder::create()
         __DIR__.'/src',
         __DIR__.'/tests',
     ])
-    ->append([__FILE__])
+    ->append([
+        __FILE__,
+        __DIR__.'/structarmed.php',
+    ])
 ;
 
 $ruleCustomisers = new class implements RuleCustomisationPolicyInterface {
     private const array FILES_WITH_LITERALS_NAMED_LIKE_GLOBAL_CLASSES = [
         '/src/Assertion/Attribute.php',
         '/src/Assertion/AttributeStatement.php',
+        '/structarmed.php',
     ];
 
     #[Override]

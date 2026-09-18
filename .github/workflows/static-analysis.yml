@@ -59,3 +59,6 @@ jobs:
 
       - name: Run PHPStan Static Analysis Check
         run: composer phpstan:check
+
+      - name: Run Architecture Check
+        run: composer arch:check
