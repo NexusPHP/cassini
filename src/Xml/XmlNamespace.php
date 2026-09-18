@@ -55,8 +55,12 @@ enum XmlNamespace: string
 
     public function element(\DOMDocument $document, string $localName, string $text = ''): \DOMElement
     {
-        $element = $document->createElementNS($this->value, $this->qualify($localName), $text);
+        $element = $document->createElementNS($this->value, $this->qualify($localName));
         \assert($element instanceof \DOMElement);
+
+        if ('' !== $text) {
+            $element->appendChild($document->createTextNode($text));
+        }
 
         return $element;
     }

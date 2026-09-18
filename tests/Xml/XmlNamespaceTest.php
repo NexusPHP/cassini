@@ -66,6 +66,19 @@ final class XmlNamespaceTest extends TestCase
         self::assertSame(XmlNamespace::Signature->value, $element->namespaceURI);
         self::assertSame('abc', $element->textContent);
         self::assertSame('', XmlNamespace::Signature->element($document, 'Empty')->textContent);
+        self::assertFalse(XmlNamespace::Signature->element($document, 'Empty')->hasChildNodes());
+    }
+
+    public function testElementEscapesMarkupInText(): void
+    {
+        $document = new \DOMDocument();
+        $element = XmlNamespace::Assertion->element($document, 'NameID', 'a&b <c>');
+
+        self::assertSame('a&b <c>', $element->textContent);
+        self::assertSame(
+            '<saml:NameID xmlns:saml="urn:oasis:names:tc:SAML:2.0:assertion">a&amp;b &lt;c&gt;</saml:NameID>',
+            $document->saveXML($element),
+        );
     }
 
     public function testPrefixesAreUnique(): void
