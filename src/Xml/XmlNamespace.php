@@ -31,6 +31,7 @@ enum XmlNamespace: string
     case Schema = 'http://www.w3.org/2001/XMLSchema';
     case SchemaInstance = 'http://www.w3.org/2001/XMLSchema-instance';
     case Xml = 'http://www.w3.org/XML/1998/namespace';
+    case Xmlns = 'http://www.w3.org/2000/xmlns/';
 
     public function prefix(): string
     {
@@ -45,6 +46,7 @@ enum XmlNamespace: string
             self::Schema => 'xs',
             self::SchemaInstance => 'xsi',
             self::Xml => 'xml',
+            self::Xmlns => 'xmlns',
         };
     }
 

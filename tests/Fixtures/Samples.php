@@ -14,6 +14,8 @@ declare(strict_types=1);
 namespace Nexus\Cassini\Tests\Fixtures;
 
 use Nexus\Cassini\Xml\DocumentLoader;
+use Nexus\Cassini\Xml\Element;
+use Nexus\Cassini\Xml\XmlNamespace;
 
 /**
  * Builder of small SAML documents used across the XML layer tests.
@@ -59,6 +61,47 @@ final readonly class Samples
         \assert($element instanceof \DOMElement);
 
         return $element;
+    }
+
+    /**
+     * Parses a fragment with the `saml`, `samlp`, `xsi` and `xs` prefixes already in scope.
+     */
+    public function element(string $fragment): Element
+    {
+        $document = (new DocumentLoader())->load(\sprintf(
+            '<root xmlns:saml="%s" xmlns:samlp="%s" xmlns:xsi="%s" xmlns:xs="%s">%s</root>',
+            XmlNamespace::Assertion->value,
+            XmlNamespace::Protocol->value,
+            XmlNamespace::SchemaInstance->value,
+            XmlNamespace::Schema->value,
+            $fragment,
+        ));
+        $element = $document->documentElement?->firstElementChild;
+        \assert($element instanceof \DOMElement);
+
+        return new Element($element);
+    }
+
+    /**
+     * Removes the layout of an indented XML literal: the white space between tags and the line breaks inside a tag.
+     */
+    public function compact(string $xml): string
+    {
+        $withoutGaps = preg_replace('/>\s+</', '><', trim($xml));
+        \assert(\is_string($withoutGaps));
+
+        $singleLine = preg_replace('/\s*\n\s*/', ' ', $withoutGaps);
+        \assert(\is_string($singleLine));
+
+        return $singleLine;
+    }
+
+    public function serialize(\DOMElement $element): string
+    {
+        $xml = $element->ownerDocument?->saveXML($element);
+        \assert(\is_string($xml));
+
+        return $xml;
     }
 
     public function issuerElement(\DOMElement $parent): \DOMElement

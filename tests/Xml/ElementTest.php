@@ -14,8 +14,10 @@ declare(strict_types=1);
 namespace Nexus\Cassini\Tests\Xml;
 
 use Nexus\Cassini\Exception\XmlException;
+use Nexus\Cassini\Tests\Fixtures\Samples;
 use Nexus\Cassini\Xml\DocumentLoader;
 use Nexus\Cassini\Xml\Element;
+use Nexus\Cassini\Xml\Signature\DigestAlgorithm;
 use Nexus\Cassini\Xml\XmlNamespace;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -77,12 +79,70 @@ final class ElementTest extends TestCase
 
     public function testRequireChild(): void
     {
-        self::assertSame('first', $this->root->requireChild(XmlNamespace::Assertion, 'Issuer')->node->textContent);
+        self::assertSame('not base64!', $this->root->requireChild(XmlNamespace::Assertion, 'Bad')->node->textContent);
 
         $this->expectException(XmlException::class);
         $this->expectExceptionMessage('Element <samlp:Response> is missing the required <saml:Missing> child.');
 
         $this->root->requireChild(XmlNamespace::Assertion, 'Missing');
+    }
+
+    public function testRequireChildRejectsARepeatedChild(): void
+    {
+        $this->expectException(XmlException::class);
+        $this->expectExceptionMessage('Element <samlp:Response> has more than one <saml:Issuer> child.');
+
+        $this->root->requireChild(XmlNamespace::Assertion, 'Issuer');
+    }
+
+    public function testSingleChild(): void
+    {
+        self::assertSame('wrong namespace', $this->root->singleChild(XmlNamespace::Protocol, 'Issuer')?->node->textContent);
+        self::assertNull($this->root->singleChild(XmlNamespace::Assertion, 'Missing'));
+
+        $this->expectException(XmlException::class);
+        $this->expectExceptionMessage('Element <samlp:Response> has more than one <saml:Issuer> child.');
+
+        $this->root->singleChild(XmlNamespace::Assertion, 'Issuer');
+    }
+
+    public function testChildElementsSkipsTextAndComments(): void
+    {
+        $names = array_map(static fn(Element $child): string => $child->node->nodeName, $this->root->childElements());
+
+        self::assertSame(['saml:Issuer', 'samlp:Issuer', 'saml:Issuer', 'saml:Value', 'saml:Nested', 'saml:Bad', 'saml:Empty'], $names);
+        self::assertSame([], $this->root->requireChild(XmlNamespace::Assertion, 'Value')->childElements());
+    }
+
+    public function testEnumAttribute(): void
+    {
+        $samples = new Samples();
+
+        $known = $samples->element('<saml:Method Algorithm="http://www.w3.org/2001/04/xmlenc#sha256"/>');
+        $custom = $samples->element('<saml:Method Algorithm="urn:example:custom"/>');
+        $absent = $samples->element('<saml:Method/>');
+
+        self::assertSame(DigestAlgorithm::Sha256, $known->enumAttribute('Algorithm', DigestAlgorithm::class));
+        self::assertSame('urn:example:custom', $custom->enumAttribute('Algorithm', DigestAlgorithm::class));
+        self::assertNull($absent->enumAttribute('Algorithm', DigestAlgorithm::class));
+    }
+
+    public function testRequireNcNameAttribute(): void
+    {
+        self::assertSame('_r', $this->root->requireNcNameAttribute('ID'));
+
+        $this->expectException(XmlException::class);
+        $this->expectExceptionMessage('Element <samlp:Response> lacks a valid "Bad" identifier attribute.');
+
+        $this->root->requireNcNameAttribute('Bad');
+    }
+
+    public function testRequireNcNameAttributeRejectsAbsence(): void
+    {
+        $this->expectException(XmlException::class);
+        $this->expectExceptionMessage('Element <samlp:Response> lacks a valid "Missing" identifier attribute.');
+
+        $this->root->requireNcNameAttribute('Missing');
     }
 
     public function testAttributes(): void
@@ -203,6 +263,227 @@ final class ElementTest extends TestCase
         $this->expectExceptionMessage('Element <saml:Empty> does not contain valid base64 content.');
 
         $this->root->requireChild(XmlNamespace::Assertion, 'Empty')->base64();
+    }
+
+    public function testRequireName(): void
+    {
+        $this->root->requireName(XmlNamespace::Protocol, 'Response');
+
+        $this->expectException(XmlException::class);
+        $this->expectExceptionMessage('Expected a <saml:Assertion> element, got <samlp:Response>.');
+
+        $this->root->requireName(XmlNamespace::Assertion, 'Assertion');
+    }
+
+    public function testForbidChild(): void
+    {
+        $this->root->forbidChild(XmlNamespace::Assertion, 'EncryptedAssertion', 'must be decrypted first');
+        $this->root->forbidChild(XmlNamespace::Metadata, 'Issuer', 'is not allowed');
+        $this->root->requireChild(XmlNamespace::Assertion, 'Nested')->forbidChild(XmlNamespace::Assertion, 'Issuer', 'is not allowed');
+
+        $this->expectException(XmlException::class);
+        $this->expectExceptionMessage('Child <saml:Issuer> of <samlp:Response> must be decrypted first.');
+
+        $this->root->forbidChild(XmlNamespace::Assertion, 'Issuer', 'must be decrypted first');
+    }
+
+    #[DataProvider('provideDateTimeAttributeCases')]
+    public function testDateTimeAttribute(string $value, ?string $expected): void
+    {
+        $element = (new Samples())->element(\sprintf('<saml:Conditions NotBefore="%s"/>', $value));
+
+        if (null === $expected) {
+            $this->expectException(XmlException::class);
+            $this->expectExceptionMessage('Attribute "NotBefore" of <saml:Conditions> is not a valid UTC dateTime.');
+        }
+
+        $instant = $element->requireDateTimeAttribute('NotBefore');
+
+        self::assertSame($expected, $instant->format('Y-m-d\TH:i:s.uP'));
+        self::assertSame($expected, $element->dateTimeAttribute('NotBefore')?->format('Y-m-d\TH:i:s.uP'));
+    }
+
+    /**
+     * @return iterable<string, array{string, ?string}>
+     */
+    public static function provideDateTimeAttributeCases(): iterable
+    {
+        yield 'seconds' => ['2026-09-15T12:00:00Z', '2026-09-15T12:00:00.000000+00:00'];
+
+        yield 'milliseconds' => ['2026-09-15T12:00:00.123Z', '2026-09-15T12:00:00.123000+00:00'];
+
+        yield 'beyond microseconds' => ['2026-12-31T23:59:59.1234567Z', '2026-12-31T23:59:59.123456+00:00'];
+
+        yield 'leap day' => ['2028-02-29T00:00:00Z', '2028-02-29T00:00:00.000000+00:00'];
+
+        yield 'offset' => ['2026-09-15T12:00:00+08:00', null];
+
+        yield 'no zone' => ['2026-09-15T12:00:00', null];
+
+        yield 'date only' => ['2026-09-15', null];
+
+        yield 'day overflow' => ['2026-02-30T12:00:00Z', null];
+
+        yield 'month overflow' => ['2026-13-01T12:00:00Z', null];
+
+        yield 'hour overflow' => ['2026-09-15T24:00:00Z', null];
+
+        yield 'leap second' => ['2026-09-15T23:59:60Z', null];
+
+        yield 'leading text' => ['x2026-09-15T12:00:00Z', null];
+
+        yield 'trailing text' => ['2026-09-15T12:00:00Zx', null];
+
+        yield 'trailing newline' => ['2026-09-15T12:00:00Z&#10;', null];
+
+        yield 'empty' => ['', null];
+    }
+
+    public function testDateTimeAttributeIsNullWhenAbsent(): void
+    {
+        self::assertNull($this->root->dateTimeAttribute('IssueInstant'));
+    }
+
+    public function testRequireDateTimeAttributeRejectsAbsence(): void
+    {
+        $this->expectException(XmlException::class);
+        $this->expectExceptionMessage('Element <samlp:Response> is missing the required "IssueInstant" attribute.');
+
+        $this->root->requireDateTimeAttribute('IssueInstant');
+    }
+
+    #[DataProvider('provideBooleanAttributeCases')]
+    public function testBooleanAttribute(string $value, ?bool $expected): void
+    {
+        $element = (new Samples())->element(\sprintf('<samlp:AuthnRequest ForceAuthn="%s"/>', $value));
+
+        if (null === $expected) {
+            $this->expectException(XmlException::class);
+            $this->expectExceptionMessage('Attribute "ForceAuthn" of <samlp:AuthnRequest> is not a valid boolean.');
+        }
+
+        self::assertSame($expected, $element->booleanAttribute('ForceAuthn'));
+    }
+
+    /**
+     * @return iterable<string, array{string, ?bool}>
+     */
+    public static function provideBooleanAttributeCases(): iterable
+    {
+        yield 'true' => ['true', true];
+
+        yield 'one' => ['1', true];
+
+        yield 'false' => ['false', false];
+
+        yield 'zero' => ['0', false];
+
+        yield 'uppercase' => ['TRUE', null];
+
+        yield 'empty' => ['', null];
+    }
+
+    public function testBooleanAttributeIsNullWhenAbsent(): void
+    {
+        self::assertNull($this->root->booleanAttribute('ForceAuthn'));
+    }
+
+    #[DataProvider('provideIntegerAttributeCases')]
+    public function testIntegerAttribute(string $value, ?int $expected): void
+    {
+        $element = (new Samples())->element(\sprintf('<saml:ProxyRestriction Count="%s"/>', $value));
+
+        if (null === $expected) {
+            $this->expectException(XmlException::class);
+            $this->expectExceptionMessage('Attribute "Count" of <saml:ProxyRestriction> is not a valid non-negative integer.');
+        }
+
+        self::assertSame($expected, $element->integerAttribute('Count'));
+    }
+
+    /**
+     * @return iterable<string, array{string, ?int}>
+     */
+    public static function provideIntegerAttributeCases(): iterable
+    {
+        yield 'zero' => ['0', 0];
+
+        yield 'leading zero' => ['07', 7];
+
+        yield 'nine digits' => ['999999999', 999999999];
+
+        yield 'ten digits' => ['1000000000', null];
+
+        yield 'negative' => ['-1', null];
+
+        yield 'signed' => ['+1', null];
+
+        yield 'decimal' => ['1.0', null];
+
+        yield 'leading text' => ['x1', null];
+
+        yield 'trailing newline' => ['1&#10;', null];
+
+        yield 'empty' => ['', null];
+    }
+
+    public function testIntegerAttributeIsNullWhenAbsent(): void
+    {
+        self::assertNull($this->root->integerAttribute('Count'));
+    }
+
+    public function testTextKeepsWhiteSpaceAndSkipsComments(): void
+    {
+        $element = (new Samples())->element('<saml:Audience> https://sp.<!-- injected -->example.com </saml:Audience>');
+
+        self::assertSame(' https://sp.example.com ', $element->text());
+        self::assertSame(' https://sp.example.com ', $element->requireText());
+        self::assertSame('', $this->root->requireChild(XmlNamespace::Assertion, 'Empty')->text());
+    }
+
+    #[DataProvider('provideRequireTextRejectsBlankContentCases')]
+    public function testRequireTextRejectsBlankContent(string $content): void
+    {
+        $this->expectException(XmlException::class);
+        $this->expectExceptionMessage('Element <saml:Audience> must not be empty.');
+
+        (new Samples())->element(\sprintf('<saml:Audience>%s</saml:Audience>', $content))->requireText();
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function provideRequireTextRejectsBlankContentCases(): iterable
+    {
+        yield 'empty' => [''];
+
+        yield 'white space' => [" \n\t "];
+
+        yield 'comment' => ['<!-- only -->'];
+    }
+
+    public function testTextsRejectsBlankContent(): void
+    {
+        $this->expectException(XmlException::class);
+        $this->expectExceptionMessage('Element <saml:Audience> must not be empty.');
+
+        (new Samples())->element('<saml:AudienceRestriction><saml:Audience>a</saml:Audience><saml:Audience> </saml:Audience></saml:AudienceRestriction>')
+            ->texts(XmlNamespace::Assertion, 'Audience')
+        ;
+    }
+
+    public function testTextRejectsChildElements(): void
+    {
+        $this->expectException(XmlException::class);
+        $this->expectExceptionMessage('Element <saml:Nested> must contain only text.');
+
+        $this->root->requireChild(XmlNamespace::Assertion, 'Nested')->text();
+    }
+
+    public function testTextsReadsEveryMatchingChild(): void
+    {
+        self::assertSame(['first', 'second'], $this->root->texts(XmlNamespace::Assertion, 'Issuer'));
+        self::assertSame([], $this->root->texts(XmlNamespace::Assertion, 'Missing'));
     }
 
     public function testDocument(): void

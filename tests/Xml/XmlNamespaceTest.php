@@ -55,6 +55,8 @@ final class XmlNamespaceTest extends TestCase
         yield 'xsi' => [XmlNamespace::SchemaInstance, 'xsi'];
 
         yield 'xml' => [XmlNamespace::Xml, 'xml'];
+
+        yield 'xmlns' => [XmlNamespace::Xmlns, 'xmlns'];
     }
 
     public function testElementCreatesPrefixedElementInTheNamespace(): void
