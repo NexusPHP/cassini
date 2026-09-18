@@ -49,7 +49,7 @@ final readonly class Signer
     }
 
     /**
-     * Inserts a `<ds:Signature>` before `$insertBefore`, or as the first child when null, and returns it.
+     * Inserts a `<ds:Signature>` and returns it. A null `$insertBefore` places it after `<saml:Issuer>`, or first in an element that has no issuer.
      *
      * @throws SignatureException
      * @throws XmlException
@@ -114,7 +114,8 @@ final readonly class Signer
             $signature->appendChild($keyInfo);
         }
 
-        $element->insertBefore($signature, $insertBefore ?? $element->firstChild);
+        $issuer = $signed->child(XmlNamespace::Assertion, 'Issuer');
+        $element->insertBefore($signature, $insertBefore ?? ($issuer instanceof Element ? $issuer->node->nextSibling : $element->firstChild));
 
         $signatureValue->textContent = base64_encode($key->sign($this->canonicalizationMethod->canonicalize($signedInfo), $this->signatureAlgorithm));
 

@@ -18,6 +18,7 @@ use Nexus\Cassini\Exception\XmlException;
 use Nexus\Cassini\Tests\Fixtures\Keys;
 use Nexus\Cassini\Tests\Fixtures\Samples;
 use Nexus\Cassini\Xml\CanonicalizationMethod;
+use Nexus\Cassini\Xml\DocumentLoader;
 use Nexus\Cassini\Xml\Signature\DigestAlgorithm;
 use Nexus\Cassini\Xml\Signature\SignatureAlgorithm;
 use Nexus\Cassini\Xml\Signature\SignatureVerifier;
@@ -49,9 +50,10 @@ final class SignerTest extends TestCase
         $response = (new Samples())->responseElement($document);
         $issuer = (new Samples())->issuerElement($response);
 
-        $signature = (new Signer())->sign($response, (new Keys())->rsaPrivateKey(), (new Keys())->rsaCertificate(), $issuer->nextSibling);
+        $signature = (new Signer())->sign($response, (new Keys())->rsaPrivateKey(), (new Keys())->rsaCertificate());
 
         self::assertSame($signature, $issuer->nextSibling);
+        self::assertSame($issuer, $response->firstElementChild);
         self::assertSame('ds:Signature', $signature->nodeName);
 
         $xml = $document->saveXML($signature);
@@ -67,16 +69,54 @@ final class SignerTest extends TestCase
         self::assertSame(DigestAlgorithm::Sha256, (new SignatureVerifier())->verify($response, [(new Keys())->rsaCertificate()])->digestAlgorithm);
     }
 
-    public function testSignsAsFirstChildWithoutKeyInfo(): void
+    public function testSignsWithoutKeyInfo(): void
     {
         $document = (new Samples())->response();
         $assertion = (new Samples())->assertionElement($document);
 
         $signature = (new Signer(SignatureAlgorithm::EcdsaSha256))->sign($assertion, (new Keys())->ec256PrivateKey());
 
-        self::assertSame($signature, $assertion->firstChild);
+        self::assertSame($signature, (new Samples())->issuerElement($assertion)->nextSibling);
         self::assertSame(0, $signature->getElementsByTagNameNS('http://www.w3.org/2000/09/xmldsig#', 'KeyInfo')->length);
         self::assertSame(SignatureAlgorithm::EcdsaSha256, (new SignatureVerifier())->verify($assertion, [(new Keys())->ec256Certificate()])->signatureAlgorithm);
+    }
+
+    public function testSignsAfterAnIssuerThatIsTheOnlyChild(): void
+    {
+        $request = (new DocumentLoader())->load(
+            '<samlp:AuthnRequest xmlns:samlp="urn:oasis:names:tc:SAML:2.0:protocol" xmlns:saml="urn:oasis:names:tc:SAML:2.0:assertion" ID="_request-1"><saml:Issuer>https://sp.example.com</saml:Issuer></samlp:AuthnRequest>',
+        )->documentElement;
+        self::assertInstanceOf(\DOMElement::class, $request);
+
+        $signature = (new Signer())->sign($request, (new Keys())->rsaPrivateKey());
+
+        self::assertSame('saml:Issuer', $request->firstChild?->nodeName);
+        self::assertSame($signature, $request->lastChild);
+        self::assertCount(2, $request->childNodes);
+    }
+
+    public function testSignsAsFirstChildWithoutIssuer(): void
+    {
+        $descriptor = (new DocumentLoader())->load(
+            '<md:EntityDescriptor xmlns:md="urn:oasis:names:tc:SAML:2.0:metadata" xmlns:saml="urn:oasis:names:tc:SAML:2.0:assertion" ID="_metadata-1"><md:Extensions><saml:Issuer>nested</saml:Issuer></md:Extensions></md:EntityDescriptor>',
+        )->documentElement;
+        self::assertInstanceOf(\DOMElement::class, $descriptor);
+
+        $signature = (new Signer())->sign($descriptor, (new Keys())->rsaPrivateKey());
+
+        self::assertSame($signature, $descriptor->firstChild);
+    }
+
+    public function testExplicitInsertionPointWinsOverTheIssuer(): void
+    {
+        $document = (new Samples())->response();
+        $response = (new Samples())->responseElement($document);
+        $assertion = (new Samples())->assertionElement($document);
+
+        $signature = (new Signer())->sign($response, (new Keys())->rsaPrivateKey(), insertBefore: $assertion);
+
+        self::assertSame($signature, $assertion->previousSibling);
+        self::assertNotSame($signature, (new Samples())->issuerElement($response)->nextSibling);
     }
 
     public function testWritesInclusiveNamespacesPrefixList(): void
