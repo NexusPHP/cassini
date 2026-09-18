@@ -30,27 +30,45 @@ final class StatusTest extends TestCase
     private const string FULL = <<<'XML'
         <samlp:Status xmlns:samlp="urn:oasis:names:tc:SAML:2.0:protocol">
           <samlp:StatusCode Value="urn:oasis:names:tc:SAML:2.0:status:Responder">
-            <samlp:StatusCode Value="urn:oasis:names:tc:SAML:2.0:status:AuthnFailed"/>
+            <samlp:StatusCode Value="urn:oasis:names:tc:SAML:2.0:status:AuthnFailed">
+              <samlp:StatusCode Value="urn:example:status:locked"/>
+            </samlp:StatusCode>
           </samlp:StatusCode>
           <samlp:StatusMessage>Wrong password &amp; locked</samlp:StatusMessage>
+          <samlp:StatusDetail xmlns:ext="urn:example:ext">
+            <ext:Attempts xmlns:ext="urn:example:ext">3</ext:Attempts>
+            <ext:Until xmlns:ext="urn:example:ext">2026-09-15T13:00:00Z</ext:Until>
+          </samlp:StatusDetail>
         </samlp:Status>
         XML;
 
     public function testFromXml(): void
     {
         $samples = new Samples();
-        $status = Status::fromXml($samples->element($samples->compact(self::FULL)));
+        $full = $samples->compact(self::FULL);
+        $status = Status::fromXml($samples->element($full));
 
+        self::assertSame($full, $samples->serialize($status->toXml(new \DOMDocument())));
         self::assertSame(StatusCode::Responder, $status->code);
-        self::assertSame(StatusCode::AuthnFailed, $status->subCode);
+        self::assertSame([StatusCode::AuthnFailed, 'urn:example:status:locked'], $status->subCodes);
         self::assertSame('Wrong password & locked', $status->message);
+        self::assertCount(2, $status->details);
+        self::assertSame('3', $status->details[0]->text());
+        self::assertSame('Until', $status->details[1]->node->localName);
     }
 
     public function testToXml(): void
     {
-        $status = new Status(StatusCode::Responder, StatusCode::AuthnFailed, 'Wrong password & locked');
-
         $samples = new Samples();
+        $status = new Status(
+            StatusCode::Responder,
+            [StatusCode::AuthnFailed, 'urn:example:status:locked'],
+            'Wrong password & locked',
+            [
+                $samples->element('<ext:Attempts xmlns:ext="urn:example:ext">3</ext:Attempts>'),
+                $samples->element('<ext:Until xmlns:ext="urn:example:ext">2026-09-15T13:00:00Z</ext:Until>'),
+            ],
+        );
 
         self::assertSame($samples->compact(self::FULL), $samples->serialize($status->toXml(new \DOMDocument())));
     }
@@ -69,19 +87,34 @@ final class StatusTest extends TestCase
         $status = Status::fromXml($samples->element($xml));
 
         self::assertSame(StatusCode::Success, $status->code);
-        self::assertNull($status->subCode);
+        self::assertSame([], $status->subCodes);
         self::assertNull($status->message);
+        self::assertSame([], $status->details);
     }
 
     public function testUnknownSubCodeIsKeptAsString(): void
     {
         $samples = new Samples();
-        $status = new Status(StatusCode::Requester, 'urn:example:status:custom');
+        $status = new Status(StatusCode::Requester, ['urn:example:status:custom']);
 
         $read = Status::fromXml($samples->element($samples->serialize($status->toXml(new \DOMDocument()))));
 
         self::assertSame(StatusCode::Requester, $read->code);
-        self::assertSame('urn:example:status:custom', $read->subCode);
+        self::assertSame(['urn:example:status:custom'], $read->subCodes);
+    }
+
+    public function testBlankMessageAndEmptyDetailAreRead(): void
+    {
+        $status = Status::fromXml((new Samples())->element(<<<'XML'
+            <samlp:Status>
+              <samlp:StatusCode Value="urn:oasis:names:tc:SAML:2.0:status:Success"/>
+              <samlp:StatusMessage/>
+              <samlp:StatusDetail/>
+            </samlp:Status>
+            XML));
+
+        self::assertSame('', $status->message);
+        self::assertSame([], $status->details);
     }
 
     #[DataProvider('provideFromXmlRejectsCases')]
@@ -154,6 +187,31 @@ final class StatusTest extends TestCase
                 </samlp:Status>
                 XML,
             'Element <samlp:Status> has more than one <samlp:StatusMessage> child.',
+        ];
+
+        yield 'repeated third-level code' => [
+            <<<'XML'
+                <samlp:Status>
+                  <samlp:StatusCode Value="urn:oasis:names:tc:SAML:2.0:status:Responder">
+                    <samlp:StatusCode Value="urn:a">
+                      <samlp:StatusCode Value="urn:b"/>
+                      <samlp:StatusCode Value="urn:c"/>
+                    </samlp:StatusCode>
+                  </samlp:StatusCode>
+                </samlp:Status>
+                XML,
+            'Element <samlp:StatusCode> has more than one <samlp:StatusCode> child.',
+        ];
+
+        yield 'repeated detail' => [
+            <<<'XML'
+                <samlp:Status>
+                  <samlp:StatusCode Value="urn:oasis:names:tc:SAML:2.0:status:Success"/>
+                  <samlp:StatusDetail/>
+                  <samlp:StatusDetail/>
+                </samlp:Status>
+                XML,
+            'Element <samlp:Status> has more than one <samlp:StatusDetail> child.',
         ];
     }
 }

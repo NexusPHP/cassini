@@ -27,6 +27,7 @@ use Nexus\Cassini\Xml\XmlNamespace;
 final readonly class Response extends AbstractStatusResponse
 {
     /**
+     * @param list<Element>   $extensions Children of `<samlp:Extensions>`
      * @param list<Assertion> $assertions
      */
     public function __construct(
@@ -37,9 +38,19 @@ final readonly class Response extends AbstractStatusResponse
         ?NameId $issuer = null,
         ?string $destination = null,
         null|Consent|string $consent = null,
+        array $extensions = [],
         public array $assertions = [],
     ) {
-        parent::__construct($id, $issueInstant, $status, $inResponseTo, $issuer, $destination, $consent);
+        parent::__construct(
+            $id,
+            $issueInstant,
+            $status,
+            $inResponseTo,
+            $issuer,
+            $destination,
+            $consent,
+            $extensions,
+        );
     }
 
     /**

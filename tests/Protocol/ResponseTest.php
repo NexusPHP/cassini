@@ -49,6 +49,9 @@ final class ResponseTest extends TestCase
           Consent="urn:oasis:names:tc:SAML:2.0:consent:prior"
           InResponseTo="_request-1">
           <saml:Issuer>https://idp.example.com</saml:Issuer>
+          <samlp:Extensions xmlns:ext="urn:example:ext">
+            <ext:Hint xmlns:ext="urn:example:ext">fast</ext:Hint>
+          </samlp:Extensions>
           <samlp:Status>
             <samlp:StatusCode Value="urn:oasis:names:tc:SAML:2.0:status:Success"/>
           </samlp:Status>
@@ -186,6 +189,7 @@ final class ResponseTest extends TestCase
             $issuer,
             'https://sp.example.com/acs',
             Consent::Prior,
+            [(new Samples())->element('<ext:Hint xmlns:ext="urn:example:ext">fast</ext:Hint>')],
             [
                 new Assertion('_a1', new \DateTimeImmutable('2026-09-15T12:00:00Z'), $issuer),
                 new Assertion('_a2', new \DateTimeImmutable('2026-09-15T12:00:01Z'), $issuer),

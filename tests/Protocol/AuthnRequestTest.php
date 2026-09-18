@@ -22,9 +22,13 @@ use Nexus\Cassini\Exception\XmlException;
 use Nexus\Cassini\Protocol\AbstractMessage;
 use Nexus\Cassini\Protocol\AuthnContextComparison;
 use Nexus\Cassini\Protocol\AuthnRequest;
+use Nexus\Cassini\Protocol\Binding;
 use Nexus\Cassini\Protocol\Consent;
+use Nexus\Cassini\Protocol\IdpEntry;
+use Nexus\Cassini\Protocol\IdpList;
 use Nexus\Cassini\Protocol\NameIdPolicy;
 use Nexus\Cassini\Protocol\RequestedAuthnContext;
+use Nexus\Cassini\Protocol\Scoping;
 use Nexus\Cassini\Tests\Fixtures\Samples;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -37,6 +41,9 @@ use PHPUnit\Framework\TestCase;
 #[CoversClass(AbstractMessage::class)]
 #[CoversClass(NameIdPolicy::class)]
 #[CoversClass(RequestedAuthnContext::class)]
+#[CoversClass(Scoping::class)]
+#[CoversClass(IdpList::class)]
+#[CoversClass(IdpEntry::class)]
 final class AuthnRequestTest extends TestCase
 {
     private const string FULL = <<<'XML'
@@ -56,6 +63,9 @@ final class AuthnRequestTest extends TestCase
           AttributeConsumingServiceIndex="2"
           ProviderName="Example SP">
           <saml:Issuer>https://sp.example.com</saml:Issuer>
+          <samlp:Extensions xmlns:ext="urn:example:ext">
+            <ext:Hint xmlns:ext="urn:example:ext">fast</ext:Hint>
+          </samlp:Extensions>
           <saml:Subject>
             <saml:NameID>scott</saml:NameID>
           </saml:Subject>
@@ -70,6 +80,18 @@ final class AuthnRequestTest extends TestCase
             <saml:AuthnContextClassRef
               xmlns:saml="urn:oasis:names:tc:SAML:2.0:assertion">urn:example:custom-class</saml:AuthnContextClassRef>
           </samlp:RequestedAuthnContext>
+          <samlp:Scoping ProxyCount="2">
+            <samlp:IDPList>
+              <samlp:IDPEntry
+                ProviderID="https://idp.example.com"
+                Name="Example IdP"
+                Loc="https://idp.example.com/sso"/>
+              <samlp:IDPEntry ProviderID="https://idp.example.org"/>
+              <samlp:GetComplete>https://sp.example.com/idps</samlp:GetComplete>
+            </samlp:IDPList>
+            <samlp:RequesterID>https://sp.example.net</samlp:RequesterID>
+            <samlp:RequesterID>https://sp.example.org</samlp:RequesterID>
+          </samlp:Scoping>
         </samlp:AuthnRequest>
         XML;
 
@@ -81,6 +103,7 @@ final class AuthnRequestTest extends TestCase
 
         self::assertSame($full, $samples->serialize($request->toXml(new \DOMDocument())));
         self::assertSame(Consent::Obtained, $request->consent);
+        self::assertSame(Binding::HttpPost, $request->protocolBinding);
         self::assertSame(NameIdFormat::Persistent, $request->nameIdPolicy?->format);
         self::assertSame(AuthnContextComparison::Minimum, $request->requestedAuthnContext?->comparison);
         self::assertSame([AuthnContextClass::PasswordProtectedTransport, 'urn:example:custom-class'], $request->requestedAuthnContext->classRefs);
@@ -88,6 +111,17 @@ final class AuthnRequestTest extends TestCase
         self::assertFalse($request->isPassive);
         self::assertSame(1, $request->assertionConsumerServiceIndex);
         self::assertSame(2, $request->attributeConsumingServiceIndex);
+        self::assertCount(1, $request->extensions);
+        self::assertSame('urn:example:ext', $request->extensions[0]->node->namespaceURI);
+        self::assertSame('fast', $request->extensions[0]->text());
+        self::assertSame(2, $request->scoping?->proxyCount);
+        self::assertSame(['https://sp.example.net', 'https://sp.example.org'], $request->scoping->requesterIds);
+        self::assertSame('https://sp.example.com/idps', $request->scoping->idpList?->getComplete);
+        self::assertSame('https://idp.example.com', $request->scoping->idpList->entries[0]->providerId);
+        self::assertSame('Example IdP', $request->scoping->idpList->entries[0]->name);
+        self::assertSame('https://idp.example.com/sso', $request->scoping->idpList->entries[0]->location);
+        self::assertNull($request->scoping->idpList->entries[1]->name);
+        self::assertNull($request->scoping->idpList->entries[1]->location);
     }
 
     public function testToXml(): void
@@ -98,6 +132,20 @@ final class AuthnRequestTest extends TestCase
             $samples->compact(self::FULL),
             $samples->serialize($this->fullRequest()->toXml(new \DOMDocument())),
         );
+    }
+
+    public function testUnknownProtocolBindingIsKeptAsString(): void
+    {
+        $samples = new Samples();
+        $request = new AuthnRequest(
+            '_r',
+            new \DateTimeImmutable('2026-09-15T12:00:00Z'),
+            protocolBinding: 'urn:example:binding',
+        );
+        $xml = $samples->serialize($request->toXml(new \DOMDocument()));
+
+        self::assertStringContainsString(' ProtocolBinding="urn:example:binding"', $xml);
+        self::assertSame('urn:example:binding', AuthnRequest::fromXml($samples->element($xml))->protocolBinding);
     }
 
     public function testMinimalRequestRoundTrips(): void
@@ -269,6 +317,91 @@ final class AuthnRequestTest extends TestCase
             '<samlp:AuthnRequest ID="_r" Version="2.0"/>',
             'Element <samlp:AuthnRequest> is missing the required "IssueInstant" attribute.',
         ];
+
+        yield 'repeated extensions' => [
+            '<samlp:AuthnRequest ID="_r" Version="2.0" IssueInstant="2026-09-15T12:00:00Z"><samlp:Extensions/><samlp:Extensions/></samlp:AuthnRequest>',
+            'Element <samlp:AuthnRequest> has more than one <samlp:Extensions> child.',
+        ];
+
+        yield 'repeated scoping' => [
+            '<samlp:AuthnRequest ID="_r" Version="2.0" IssueInstant="2026-09-15T12:00:00Z"><samlp:Scoping/><samlp:Scoping/></samlp:AuthnRequest>',
+            'Element <samlp:AuthnRequest> has more than one <samlp:Scoping> child.',
+        ];
+    }
+
+    public function testEmptyScopingRoundTrips(): void
+    {
+        $samples = new Samples();
+        $xml = $samples->serialize((new Scoping())->toXml(new \DOMDocument()));
+
+        self::assertSame('<samlp:Scoping xmlns:samlp="urn:oasis:names:tc:SAML:2.0:protocol"/>', $xml);
+
+        $scoping = Scoping::fromXml($samples->element($xml));
+
+        self::assertNull($scoping->proxyCount);
+        self::assertNull($scoping->idpList);
+        self::assertSame([], $scoping->requesterIds);
+        self::assertNull(IdpList::fromXml($samples->element(
+            '<samlp:IDPList><samlp:IDPEntry ProviderID="urn:a"/></samlp:IDPList>',
+        ))->getComplete);
+    }
+
+    #[DataProvider('provideScopingRejectsCases')]
+    public function testScopingRejects(string $xml, string $message): void
+    {
+        $this->expectException(XmlException::class);
+        $this->expectExceptionMessage($message);
+
+        Scoping::fromXml((new Samples())->element($xml));
+    }
+
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public static function provideScopingRejectsCases(): iterable
+    {
+        yield 'repeated list' => [
+            <<<'XML'
+                <samlp:Scoping>
+                  <samlp:IDPList><samlp:IDPEntry ProviderID="urn:a"/></samlp:IDPList>
+                  <samlp:IDPList><samlp:IDPEntry ProviderID="urn:b"/></samlp:IDPList>
+                </samlp:Scoping>
+                XML,
+            'Element <samlp:Scoping> has more than one <samlp:IDPList> child.',
+        ];
+
+        yield 'empty list' => [
+            '<samlp:Scoping><samlp:IDPList/></samlp:Scoping>',
+            'Element <samlp:IDPList> must hold at least one <samlp:IDPEntry>.',
+        ];
+
+        yield 'entry without a provider' => [
+            '<samlp:Scoping><samlp:IDPList><samlp:IDPEntry/></samlp:IDPList></samlp:Scoping>',
+            'Element <samlp:IDPEntry> is missing the required "ProviderID" attribute.',
+        ];
+
+        yield 'repeated complete list location' => [
+            <<<'XML'
+                <samlp:Scoping>
+                  <samlp:IDPList>
+                    <samlp:IDPEntry ProviderID="urn:a"/>
+                    <samlp:GetComplete>urn:x</samlp:GetComplete>
+                    <samlp:GetComplete>urn:y</samlp:GetComplete>
+                  </samlp:IDPList>
+                </samlp:Scoping>
+                XML,
+            'Element <samlp:IDPList> has more than one <samlp:GetComplete> child.',
+        ];
+
+        yield 'blank requester' => [
+            '<samlp:Scoping><samlp:RequesterID> </samlp:RequesterID></samlp:Scoping>',
+            'Element <samlp:RequesterID> must not be empty.',
+        ];
+
+        yield 'negative proxy count' => [
+            '<samlp:Scoping ProxyCount="-1"/>',
+            'Attribute "ProxyCount" of <samlp:Scoping> is not a valid non-negative integer.',
+        ];
     }
 
     private function fullRequest(): AuthnRequest
@@ -279,19 +412,31 @@ final class AuthnRequestTest extends TestCase
             new NameId('https://sp.example.com'),
             'https://idp.example.com/sso',
             Consent::Obtained,
-            true,
-            false,
-            'urn:oasis:names:tc:SAML:2.0:bindings:HTTP-POST',
-            1,
-            'https://sp.example.com/acs',
-            2,
-            'Example SP',
-            new Subject(new NameId('scott')),
-            new NameIdPolicy(NameIdFormat::Persistent, 'https://sp.example.com', true),
-            new Conditions(notOnOrAfter: new \DateTimeImmutable('2026-09-15T12:05:00Z')),
-            new RequestedAuthnContext(
+            [(new Samples())->element('<ext:Hint xmlns:ext="urn:example:ext">fast</ext:Hint>')],
+            forceAuthn: true,
+            isPassive: false,
+            protocolBinding: Binding::HttpPost,
+            assertionConsumerServiceIndex: 1,
+            assertionConsumerServiceUrl: 'https://sp.example.com/acs',
+            attributeConsumingServiceIndex: 2,
+            providerName: 'Example SP',
+            subject: new Subject(new NameId('scott')),
+            nameIdPolicy: new NameIdPolicy(NameIdFormat::Persistent, 'https://sp.example.com', true),
+            conditions: new Conditions(notOnOrAfter: new \DateTimeImmutable('2026-09-15T12:05:00Z')),
+            requestedAuthnContext: new RequestedAuthnContext(
                 [AuthnContextClass::PasswordProtectedTransport, 'urn:example:custom-class'],
                 comparison: AuthnContextComparison::Minimum,
+            ),
+            scoping: new Scoping(
+                2,
+                new IdpList(
+                    [
+                        new IdpEntry('https://idp.example.com', 'Example IdP', 'https://idp.example.com/sso'),
+                        new IdpEntry('https://idp.example.org'),
+                    ],
+                    'https://sp.example.com/idps',
+                ),
+                ['https://sp.example.net', 'https://sp.example.org'],
             ),
         );
     }

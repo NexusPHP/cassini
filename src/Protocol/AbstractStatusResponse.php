@@ -26,6 +26,9 @@ use Nexus\Cassini\Xml\XmlNamespace;
  */
 abstract readonly class AbstractStatusResponse extends AbstractMessage
 {
+    /**
+     * @param list<Element> $extensions Children of `<samlp:Extensions>`
+     */
     public function __construct(
         string $id,
         \DateTimeImmutable $issueInstant,
@@ -34,8 +37,9 @@ abstract readonly class AbstractStatusResponse extends AbstractMessage
         ?NameId $issuer = null,
         ?string $destination = null,
         null|Consent|string $consent = null,
+        array $extensions = [],
     ) {
-        parent::__construct($id, $issueInstant, $issuer, $destination, $consent);
+        parent::__construct($id, $issueInstant, $issuer, $destination, $consent, $extensions);
     }
 
     /**
@@ -45,6 +49,7 @@ abstract readonly class AbstractStatusResponse extends AbstractMessage
      *     issuer: ?NameId,
      *     destination: ?string,
      *     consent: null|Consent|string,
+     *     extensions: list<Element>,
      *     status: Status,
      *     inResponseTo: ?string,
      * }

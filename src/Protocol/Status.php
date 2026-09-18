@@ -19,16 +19,21 @@ use Nexus\Cassini\Xml\ElementBuilder;
 use Nexus\Cassini\Xml\XmlNamespace;
 
 /**
- * Outcome of a request, as a top-level code with an optional second-level code and message.
+ * Outcome of a request.
  *
  * @see https://docs.oasis-open.org/security/saml/v2.0/saml-core-2.0-os.pdf SAML core §3.2.2.1
  */
 final readonly class Status
 {
+    /**
+     * @param list<StatusCode|string> $subCodes
+     * @param list<Element>           $details  Children of `<samlp:StatusDetail>`
+     */
     public function __construct(
         public StatusCode $code = StatusCode::Success,
-        public null|StatusCode|string $subCode = null,
+        public array $subCodes = [],
         public ?string $message = null,
+        public array $details = [],
     ) {
     }
 
@@ -39,36 +44,49 @@ final readonly class Status
     {
         $codeElement = $element->requireChild(XmlNamespace::Protocol, 'StatusCode');
         $value = $codeElement->requireAttribute('Value');
-        $subValue = $codeElement->singleChild(XmlNamespace::Protocol, 'StatusCode')?->requireAttribute('Value');
         $code = StatusCode::tryFrom($value);
 
         if (true !== $code?->isTopLevel()) {
             throw new XmlException(\sprintf('Status code "%s" is not a top-level code defined by SAML 2.0.', $value));
         }
 
+        $subCodes = [];
+        $nested = $codeElement->singleChild(XmlNamespace::Protocol, 'StatusCode');
+
+        while (null !== $nested) {
+            $subCodes[] = $nested->requireEnumAttribute('Value', StatusCode::class);
+            $nested = $nested->singleChild(XmlNamespace::Protocol, 'StatusCode');
+        }
+
         return new self(
             $code,
-            null === $subValue ? null : StatusCode::tryFrom($subValue) ?? $subValue,
+            $subCodes,
             $element->singleChild(XmlNamespace::Protocol, 'StatusMessage')?->text(),
+            $element->singleChild(XmlNamespace::Protocol, 'StatusDetail')?->childElements() ?? [],
         );
     }
 
     public function toXml(\DOMDocument $document): \DOMElement
     {
+        $nested = null;
+
+        foreach (array_reverse($this->subCodes) as $subCode) {
+            $nested = (new ElementBuilder(XmlNamespace::Protocol->element($document, 'StatusCode')))
+                ->attribute('Value', $subCode)
+                ->append($nested)
+                ->node
+            ;
+        }
+
         $code = (new ElementBuilder(XmlNamespace::Protocol->element($document, 'StatusCode')))
             ->attribute('Value', $this->code)
+            ->append($nested)
         ;
-
-        if (null !== $this->subCode) {
-            $subCode = (new ElementBuilder(XmlNamespace::Protocol->element($document, 'StatusCode')))
-                ->attribute('Value', $this->subCode)
-            ;
-            $code->append($subCode->node);
-        }
 
         return (new ElementBuilder(XmlNamespace::Protocol->element($document, 'Status')))
             ->append($code->node)
             ->texts(XmlNamespace::Protocol, 'StatusMessage', $this->message)
+            ->wrap(XmlNamespace::Protocol, 'StatusDetail', ...$this->details)
             ->node
         ;
     }

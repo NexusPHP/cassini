@@ -27,12 +27,16 @@ use Nexus\Cassini\Xml\XmlNamespace;
  */
 abstract readonly class AbstractMessage
 {
+    /**
+     * @param list<Element> $extensions Children of `<samlp:Extensions>`
+     */
     public function __construct(
         public string $id,
         public \DateTimeImmutable $issueInstant,
         public ?NameId $issuer = null,
         public ?string $destination = null,
         public null|Consent|string $consent = null,
+        public array $extensions = [],
     ) {
     }
 
@@ -45,6 +49,7 @@ abstract readonly class AbstractMessage
      *     issuer: ?NameId,
      *     destination: ?string,
      *     consent: null|Consent|string,
+     *     extensions: list<Element>,
      * }
      *
      * @throws XmlException
@@ -68,6 +73,7 @@ abstract readonly class AbstractMessage
             'issuer' => null === $issuer ? null : NameId::fromXml($issuer),
             'destination' => $element->attribute('Destination'),
             'consent' => $element->enumAttribute('Consent', Consent::class),
+            'extensions' => $element->singleChild(XmlNamespace::Protocol, 'Extensions')?->childElements() ?? [],
         ];
     }
 
@@ -87,6 +93,7 @@ abstract readonly class AbstractMessage
             ->attribute('Destination', $this->destination)
             ->attribute('Consent', $this->consent)
             ->append($this->issuer?->toXml($document, 'Issuer'))
+            ->wrap(XmlNamespace::Protocol, 'Extensions', ...$this->extensions)
         ;
     }
 }

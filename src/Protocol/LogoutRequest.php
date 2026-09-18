@@ -26,20 +26,23 @@ use Nexus\Cassini\Xml\XmlNamespace;
 final readonly class LogoutRequest extends AbstractMessage
 {
     /**
-     * @param list<string> $sessionIndexes
+     * @param list<Element> $extensions     Children of `<samlp:Extensions>`
+     * @param list<string>  $sessionIndexes
      */
     public function __construct(
         string $id,
         \DateTimeImmutable $issueInstant,
-        public NameId $nameId,
+        public ?NameId $nameId,
         ?NameId $issuer = null,
         ?string $destination = null,
         null|Consent|string $consent = null,
+        array $extensions = [],
         public array $sessionIndexes = [],
         public ?\DateTimeImmutable $notOnOrAfter = null,
         public ?string $reason = null,
+        public ?Element $baseId = null,
     ) {
-        parent::__construct($id, $issueInstant, $issuer, $destination, $consent);
+        parent::__construct($id, $issueInstant, $issuer, $destination, $consent, $extensions);
     }
 
     /**
@@ -50,12 +53,23 @@ final readonly class LogoutRequest extends AbstractMessage
         $header = self::readHeader($element, 'LogoutRequest');
         $element->forbidChild(XmlNamespace::Assertion, 'EncryptedID', 'must be decrypted first');
 
+        $nameId = $element->singleChild(XmlNamespace::Assertion, 'NameID');
+        $baseId = $element->singleChild(XmlNamespace::Assertion, 'BaseID');
+
+        if ((null === $nameId) === (null === $baseId)) {
+            throw new XmlException(\sprintf(
+                'Element <%s> must hold either a <saml:NameID> or a <saml:BaseID>.',
+                $element->node->nodeName,
+            ));
+        }
+
         return new self(
             ...$header,
-            nameId: NameId::fromXml($element->requireChild(XmlNamespace::Assertion, 'NameID')),
+            nameId: null === $nameId ? null : NameId::fromXml($nameId),
             sessionIndexes: $element->texts(XmlNamespace::Protocol, 'SessionIndex'),
             notOnOrAfter: $element->dateTimeAttribute('NotOnOrAfter'),
             reason: $element->attribute('Reason'),
+            baseId: $baseId,
         );
     }
 
@@ -65,7 +79,8 @@ final readonly class LogoutRequest extends AbstractMessage
         return $this->buildHeader($document, 'LogoutRequest')
             ->attribute('NotOnOrAfter', $this->notOnOrAfter)
             ->attribute('Reason', $this->reason)
-            ->append($this->nameId->toXml($document))
+            ->import($this->baseId)
+            ->append($this->nameId?->toXml($document))
             ->texts(XmlNamespace::Protocol, 'SessionIndex', ...$this->sessionIndexes)
             ->node
         ;

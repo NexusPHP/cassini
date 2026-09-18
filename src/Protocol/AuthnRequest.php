@@ -27,15 +27,19 @@ use Nexus\Cassini\Xml\XmlNamespace;
  */
 final readonly class AuthnRequest extends AbstractMessage
 {
+    /**
+     * @param list<Element> $extensions Children of `<samlp:Extensions>`
+     */
     public function __construct(
         string $id,
         \DateTimeImmutable $issueInstant,
         ?NameId $issuer = null,
         ?string $destination = null,
         null|Consent|string $consent = null,
+        array $extensions = [],
         public ?bool $forceAuthn = null,
         public ?bool $isPassive = null,
-        public ?string $protocolBinding = null,
+        public null|Binding|string $protocolBinding = null,
         public ?int $assertionConsumerServiceIndex = null,
         public ?string $assertionConsumerServiceUrl = null,
         public ?int $attributeConsumingServiceIndex = null,
@@ -44,8 +48,9 @@ final readonly class AuthnRequest extends AbstractMessage
         public ?NameIdPolicy $nameIdPolicy = null,
         public ?Conditions $conditions = null,
         public ?RequestedAuthnContext $requestedAuthnContext = null,
+        public ?Scoping $scoping = null,
     ) {
-        parent::__construct($id, $issueInstant, $issuer, $destination, $consent);
+        parent::__construct($id, $issueInstant, $issuer, $destination, $consent, $extensions);
     }
 
     /**
@@ -58,12 +63,13 @@ final readonly class AuthnRequest extends AbstractMessage
         $nameIdPolicy = $element->singleChild(XmlNamespace::Protocol, 'NameIDPolicy');
         $conditions = $element->singleChild(XmlNamespace::Assertion, 'Conditions');
         $requestedAuthnContext = $element->singleChild(XmlNamespace::Protocol, 'RequestedAuthnContext');
+        $scoping = $element->singleChild(XmlNamespace::Protocol, 'Scoping');
 
         return new self(
             ...$header,
             forceAuthn: $element->booleanAttribute('ForceAuthn'),
             isPassive: $element->booleanAttribute('IsPassive'),
-            protocolBinding: $element->attribute('ProtocolBinding'),
+            protocolBinding: $element->enumAttribute('ProtocolBinding', Binding::class),
             assertionConsumerServiceIndex: $element->integerAttribute('AssertionConsumerServiceIndex'),
             assertionConsumerServiceUrl: $element->attribute('AssertionConsumerServiceURL'),
             attributeConsumingServiceIndex: $element->integerAttribute('AttributeConsumingServiceIndex'),
@@ -74,6 +80,7 @@ final readonly class AuthnRequest extends AbstractMessage
             requestedAuthnContext: null === $requestedAuthnContext
                 ? null
                 : RequestedAuthnContext::fromXml($requestedAuthnContext),
+            scoping: null === $scoping ? null : Scoping::fromXml($scoping),
         );
     }
 
@@ -93,6 +100,7 @@ final readonly class AuthnRequest extends AbstractMessage
                 $this->nameIdPolicy?->toXml($document),
                 $this->conditions?->toXml($document),
                 $this->requestedAuthnContext?->toXml($document),
+                $this->scoping?->toXml($document),
             )
             ->node
         ;

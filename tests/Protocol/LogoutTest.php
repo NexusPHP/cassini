@@ -24,6 +24,7 @@ use Nexus\Cassini\Protocol\Status;
 use Nexus\Cassini\Protocol\StatusCode;
 use Nexus\Cassini\Tests\Fixtures\Samples;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -76,7 +77,7 @@ final class LogoutTest extends TestCase
         $request = LogoutRequest::fromXml($samples->element($full));
 
         self::assertSame($full, $samples->serialize($request->toXml(new \DOMDocument())));
-        self::assertSame(NameIdFormat::Transient, $request->nameId->format);
+        self::assertSame(NameIdFormat::Transient, $request->nameId?->format);
         self::assertSame(['_session-1', '_session-2'], $request->sessionIndexes);
         self::assertSame('2026-09-15T13:05:00+00:00', $request->notOnOrAfter?->format(\DATE_ATOM));
     }
@@ -116,12 +117,58 @@ final class LogoutTest extends TestCase
         self::assertNull($read->reason);
     }
 
-    public function testRequestRequiresNameId(): void
+    #[DataProvider('provideRequestRequiresOneIdentifierCases')]
+    public function testRequestRequiresOneIdentifier(string $children): void
     {
         $this->expectException(XmlException::class);
-        $this->expectExceptionMessage('Element <samlp:LogoutRequest> is missing the required <saml:NameID> child.');
+        $this->expectExceptionMessage('Element <samlp:LogoutRequest> must hold either a <saml:NameID> or a <saml:BaseID>.');
 
-        LogoutRequest::fromXml((new Samples())->element('<samlp:LogoutRequest ID="_l" Version="2.0" IssueInstant="2026-09-15T13:00:00Z"/>'));
+        LogoutRequest::fromXml((new Samples())->element(\sprintf(
+            '<samlp:LogoutRequest ID="_l" Version="2.0" IssueInstant="2026-09-15T13:00:00Z">%s</samlp:LogoutRequest>',
+            $children,
+        )));
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function provideRequestRequiresOneIdentifierCases(): iterable
+    {
+        yield 'neither' => [''];
+
+        yield 'both' => ['<saml:BaseID/><saml:NameID>scott</saml:NameID>'];
+    }
+
+    public function testRequestWithBaseIdRoundTrips(): void
+    {
+        $samples = new Samples();
+        $xml = $samples->compact(<<<'XML'
+            <samlp:LogoutRequest
+              xmlns:samlp="urn:oasis:names:tc:SAML:2.0:protocol"
+              xmlns:saml="urn:oasis:names:tc:SAML:2.0:assertion"
+              ID="_l"
+              Version="2.0"
+              IssueInstant="2026-09-15T13:00:00Z">
+              <saml:BaseID
+                xmlns:ext="urn:example:ext"
+                xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                xsi:type="ext:CardId">42</saml:BaseID>
+              <samlp:SessionIndex>_session-1</samlp:SessionIndex>
+            </samlp:LogoutRequest>
+            XML);
+        $request = LogoutRequest::fromXml($samples->element($xml));
+
+        self::assertNull($request->nameId);
+        self::assertSame('42', $request->baseId?->text());
+        self::assertSame($xml, $samples->serialize($request->toXml(new \DOMDocument())));
+    }
+
+    public function testRequestRejectsRepeatedBaseId(): void
+    {
+        $this->expectException(XmlException::class);
+        $this->expectExceptionMessage('Element <samlp:LogoutRequest> has more than one <saml:BaseID> child.');
+
+        LogoutRequest::fromXml((new Samples())->element('<samlp:LogoutRequest ID="_l" Version="2.0" IssueInstant="2026-09-15T13:00:00Z"><saml:BaseID/><saml:BaseID/></samlp:LogoutRequest>'));
     }
 
     public function testRequestRejectsEncryptedIdentifier(): void
@@ -147,7 +194,7 @@ final class LogoutTest extends TestCase
         $response = LogoutResponse::fromXml($samples->element($full));
 
         self::assertSame($full, $samples->serialize($response->toXml(new \DOMDocument())));
-        self::assertSame(StatusCode::PartialLogout, $response->status->subCode);
+        self::assertSame([StatusCode::PartialLogout], $response->status->subCodes);
         self::assertSame('_logout-1', $response->inResponseTo);
     }
 
@@ -177,10 +224,9 @@ final class LogoutTest extends TestCase
             new NameId('_opaque', NameIdFormat::Transient),
             new NameId('https://sp.example.com'),
             'https://idp.example.com/slo',
-            null,
-            ['_session-1', '_session-2'],
-            new \DateTimeImmutable('2026-09-15T13:05:00Z'),
-            'urn:oasis:names:tc:SAML:2.0:logout:user',
+            sessionIndexes: ['_session-1', '_session-2'],
+            notOnOrAfter: new \DateTimeImmutable('2026-09-15T13:05:00Z'),
+            reason: 'urn:oasis:names:tc:SAML:2.0:logout:user',
         );
     }
 
@@ -189,7 +235,7 @@ final class LogoutTest extends TestCase
         return new LogoutResponse(
             '_logout-2',
             new \DateTimeImmutable('2026-09-15T13:00:01Z'),
-            new Status(StatusCode::Success, StatusCode::PartialLogout),
+            new Status(StatusCode::Success, [StatusCode::PartialLogout]),
             '_logout-1',
             new NameId('https://idp.example.com'),
             'https://sp.example.com/slo',
