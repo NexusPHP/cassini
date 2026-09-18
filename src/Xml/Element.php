@@ -20,10 +20,35 @@ use Nexus\Cassini\Exception\XmlException;
  */
 final readonly class Element
 {
-    private const string NCNAME_PATTERN = '/^[A-Za-z_][A-Za-z0-9._-]*$/D';
-    private const string UTC_DATE_TIME_PATTERN = '/^\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])'
-        .'T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?Z$/D';
-    private const string NON_NEGATIVE_INTEGER_PATTERN = '/^\d{1,9}$/D';
+    private const array RESERVED_ATTRIBUTE_NAMESPACES = [
+        XmlNamespace::Xml->value,
+        XmlNamespace::Xmlns->value,
+        XmlNamespace::SchemaInstance->value,
+    ];
+    private const string NCNAME_PATTERN = '/\A[A-Za-z_][A-Za-z0-9._-]*\z/';
+    private const string UTC_DATE_TIME_PATTERN = <<<'REGEX'
+        /\A
+            \d{4} - (?:0[1-9]|1[0-2]) - (?:0[1-9]|[12]\d|3[01])
+            T
+            (?:[01]\d|2[0-3]) : [0-5]\d : [0-5]\d (?:\.\d+)?
+            Z
+        \z/x
+        REGEX;
+    private const string NON_NEGATIVE_INTEGER_PATTERN = '/\A\d{1,9}\z/';
+    private const string DURATION_PATTERN = <<<'REGEX'
+        /\A
+            (?<sign>-)?
+            (?<period>
+                P (?=\d|T\d)
+                (?:\d{1,9}Y)? (?:\d{1,9}M)? (?:\d{1,9}D)?
+                (?:
+                    T (?=\d)
+                    (?:\d{1,9}H)? (?:\d{1,9}M)? (?:\d{1,9}(?<fraction>\.\d+)?S)?
+                )?
+            )
+        \z/x
+        REGEX;
+    private const string LANGUAGE_PATTERN = '/\A[A-Za-z]{1,8}(?:-[A-Za-z0-9]{1,8})*\z/';
 
     public function __construct(public \DOMElement $node)
     {
@@ -144,6 +169,26 @@ final readonly class Element
     }
 
     /**
+     * Returns the attributes of other namespaces, keyed by `{namespace}localName`.
+     *
+     * @return array<string, string>
+     */
+    public function otherAttributes(): array
+    {
+        $attributes = [];
+
+        foreach ($this->node->attributes as $attribute) {
+            $namespace = $attribute->namespaceURI;
+
+            if (null !== $namespace && ! \in_array($namespace, self::RESERVED_ATTRIBUTE_NAMESPACES, true)) {
+                $attributes[\sprintf('{%s}%s', $namespace, $attribute->localName)] = (string) $attribute->nodeValue;
+            }
+        }
+
+        return $attributes;
+    }
+
+    /**
      * @throws XmlException
      */
     public function requireAttribute(string $name): string
@@ -169,6 +214,22 @@ final readonly class Element
         $value = $this->attribute($name);
 
         return null === $value ? null : $enum::tryFrom($value) ?? $value;
+    }
+
+    /**
+     * @template T of \BackedEnum
+     *
+     * @param class-string<T> $enum
+     *
+     * @return string|T
+     *
+     * @throws XmlException
+     */
+    public function requireEnumAttribute(string $name, string $enum): \BackedEnum|string
+    {
+        $value = $this->requireAttribute($name);
+
+        return $enum::tryFrom($value) ?? $value;
     }
 
     /**
@@ -261,19 +322,56 @@ final readonly class Element
     {
         $value = $this->attribute($name);
 
+        return null === $value ? null : $this->parseNonNegativeInteger($name, $value);
+    }
+
+    /**
+     * @throws XmlException
+     */
+    public function requireIntegerAttribute(string $name): int
+    {
+        return $this->parseNonNegativeInteger($name, $this->requireAttribute($name));
+    }
+
+    /**
+     * Returns the white space separated items of an `xs:list` attribute, or none when it is absent.
+     *
+     * @return list<string>
+     */
+    public function listAttribute(string $name): array
+    {
+        $items = preg_split('/\s+/', $this->attribute($name) ?? '', -1, \PREG_SPLIT_NO_EMPTY);
+        \assert(\is_array($items));
+
+        return $items;
+    }
+
+    /**
+     * Returns the `xs:duration` attribute, with a negative value inverted and the fraction of a second in `f`.
+     *
+     * @throws XmlException
+     */
+    public function durationAttribute(string $name): ?\DateInterval
+    {
+        $value = $this->attribute($name);
+
         if (null === $value) {
             return null;
         }
 
-        if (preg_match(self::NON_NEGATIVE_INTEGER_PATTERN, $value) !== 1) {
+        if (preg_match(self::DURATION_PATTERN, $value, $matches, \PREG_UNMATCHED_AS_NULL) !== 1) {
             throw new XmlException(\sprintf(
-                'Attribute "%s" of <%s> is not a valid non-negative integer.',
+                'Attribute "%s" of <%s> is not a valid duration.',
                 $name,
                 $this->node->nodeName,
             ));
         }
 
-        return (int) $value;
+        $interval = new \DateInterval(str_replace($matches['fraction'] ?? '', '', $matches['period']));
+        $interval->invert = null === $matches['sign'] ? 0 : 1;
+        $interval->f = (float) \sprintf('0%s', $matches['fraction'] ?? '');
+
+        return $interval;
     }
 
     /**
@@ -332,6 +430,26 @@ final readonly class Element
     }
 
     /**
+     * Returns the text of each matching child keyed by its `xml:lang`, where a later child replaces an earlier one
+     * and a child without a valid language tag is keyed by the empty string.
+     *
+     * @return array<string, string>
+     *
+     * @throws XmlException
+     */
+    public function localizedTexts(XmlNamespace $namespace, string $localName): array
+    {
+        $texts = [];
+
+        foreach ($this->children($namespace, $localName) as $child) {
+            $language = $child->node->getAttributeNS(XmlNamespace::Xml->value, 'lang');
+            $texts[preg_match(self::LANGUAGE_PATTERN, $language) === 1 ? $language : ''] = $child->text();
+        }
+
+        return $texts;
+    }
+
+    /**
      * @throws XmlException
      */
     public function base64(): string
@@ -357,6 +475,22 @@ final readonly class Element
             'Element <%s> is not attached to a document.',
             $this->node->nodeName,
         ));
+    }
+
+    /**
+     * @throws XmlException
+     */
+    private function parseNonNegativeInteger(string $name, string $value): int
+    {
+        if (preg_match(self::NON_NEGATIVE_INTEGER_PATTERN, $value) !== 1) {
+            throw new XmlException(\sprintf(
+                'Attribute "%s" of <%s> is not a valid non-negative integer.',
+                $name,
+                $this->node->nodeName,
+            ));
+        }
+
+        return (int) $value;
     }
 
     /**

@@ -114,6 +114,27 @@ final class ElementTest extends TestCase
         self::assertSame([], $this->root->requireChild(XmlNamespace::Assertion, 'Value')->childElements());
     }
 
+    public function testOtherAttributesKeepsOnlyTheAttributesOfOtherNamespaces(): void
+    {
+        $samples = new Samples();
+        $element = $samples->element(<<<'XML'
+            <saml:Attribute
+              xmlns:ext="urn:example:ext"
+              xmlns:other="urn:example:other"
+              Name="mail"
+              xml:lang="en"
+              xsi:type="ext:Typed"
+              ext:Level="a&amp;b"
+              other:Level=""/>
+            XML);
+
+        self::assertSame(
+            ['{urn:example:ext}Level' => 'a&b', '{urn:example:other}Level' => ''],
+            $element->otherAttributes(),
+        );
+        self::assertSame([], $samples->element('<saml:Attribute Name="mail"/>')->otherAttributes());
+    }
+
     public function testEnumAttribute(): void
     {
         $samples = new Samples();
@@ -125,6 +146,180 @@ final class ElementTest extends TestCase
         self::assertSame(DigestAlgorithm::Sha256, $known->enumAttribute('Algorithm', DigestAlgorithm::class));
         self::assertSame('urn:example:custom', $custom->enumAttribute('Algorithm', DigestAlgorithm::class));
         self::assertNull($absent->enumAttribute('Algorithm', DigestAlgorithm::class));
+    }
+
+    public function testRequireEnumAttribute(): void
+    {
+        $samples = new Samples();
+        $known = $samples->element('<saml:Method Algorithm="http://www.w3.org/2001/04/xmlenc#sha256"/>');
+        $custom = $samples->element('<saml:Method Algorithm="urn:example:custom"/>');
+
+        self::assertSame(DigestAlgorithm::Sha256, $known->requireEnumAttribute('Algorithm', DigestAlgorithm::class));
+        self::assertSame('urn:example:custom', $custom->requireEnumAttribute('Algorithm', DigestAlgorithm::class));
+
+        $this->expectException(XmlException::class);
+        $this->expectExceptionMessage('Element <saml:Method> is missing the required "Algorithm" attribute.');
+
+        $samples->element('<saml:Method/>')->requireEnumAttribute('Algorithm', DigestAlgorithm::class);
+    }
+
+    public function testRequireIntegerAttribute(): void
+    {
+        $samples = new Samples();
+
+        self::assertSame(7, $samples->element('<saml:ProxyRestriction Count="07"/>')->requireIntegerAttribute('Count'));
+
+        $this->expectException(XmlException::class);
+        $this->expectExceptionMessage('Element <saml:ProxyRestriction> is missing the required "Count" attribute.');
+
+        $samples->element('<saml:ProxyRestriction/>')->requireIntegerAttribute('Count');
+    }
+
+    public function testRequireIntegerAttributeRejectsInvalidValue(): void
+    {
+        $this->expectException(XmlException::class);
+        $this->expectExceptionMessage('Attribute "Count" of <saml:ProxyRestriction> is not a valid non-negative integer.');
+
+        (new Samples())->element('<saml:ProxyRestriction Count="-1"/>')->requireIntegerAttribute('Count');
+    }
+
+    #[DataProvider('provideDurationAttributeCases')]
+    public function testDurationAttribute(string $value, ?string $expected): void
+    {
+        $element = (new Samples())->element(\sprintf('<saml:Cache cacheDuration="%s"/>', $value));
+
+        if (null === $expected) {
+            $this->expectException(XmlException::class);
+            $this->expectExceptionMessage('Attribute "cacheDuration" of <saml:Cache> is not a valid duration.');
+        }
+
+        $interval = $element->durationAttribute('cacheDuration');
+
+        self::assertNotNull($interval);
+        self::assertSame($expected, $interval->format('%R %y-%m-%d %h:%i:%s.%F'));
+        self::assertSame(str_starts_with($value, '-') ? 1 : 0, $interval->invert);
+    }
+
+    /**
+     * @return iterable<string, array{string, ?string}>
+     */
+    public static function provideDurationAttributeCases(): iterable
+    {
+        yield 'hours' => ['PT1H', '+ 0-0-0 1:0:0.000000'];
+
+        yield 'days' => ['P7D', '+ 0-0-7 0:0:0.000000'];
+
+        yield 'every component' => ['P1Y2M3DT4H5M6S', '+ 1-2-3 4:5:6.000000'];
+
+        yield 'months only' => ['P2M', '+ 0-2-0 0:0:0.000000'];
+
+        yield 'minutes only' => ['PT2M', '+ 0-0-0 0:2:0.000000'];
+
+        yield 'nine digits' => ['PT123456789S', '+ 0-0-0 0:0:123456789.000000'];
+
+        yield 'negative' => ['-PT1H', '- 0-0-0 1:0:0.000000'];
+
+        yield 'fractional seconds' => ['PT1.5S', '+ 0-0-0 0:0:1.500000'];
+
+        yield 'zero fraction as OpenSAML writes it' => ['P0Y0M0DT6H0M0.000S', '+ 0-0-0 6:0:0.000000'];
+
+        yield 'negative with a fraction' => ['-P1DT0.25S', '- 0-0-1 0:0:0.250000'];
+
+        yield 'ten digits' => ['PT1234567890S', null];
+
+        yield 'designator only' => ['P', null];
+
+        yield 'time designator only' => ['PT', null];
+
+        yield 'dangling time designator' => ['P1DT', null];
+
+        yield 'positive sign' => ['+PT1H', null];
+
+        yield 'fraction without digits' => ['PT1.S', null];
+
+        yield 'fraction without whole seconds' => ['PT.5S', null];
+
+        yield 'fraction on minutes' => ['PT1.5M', null];
+
+        yield 'weeks' => ['P1W', null];
+
+        yield 'time without designator' => ['P1H', null];
+
+        yield 'wrong order' => ['P1D2M', null];
+
+        yield 'leading text' => ['xPT1H', null];
+
+        yield 'trailing newline' => ['PT1H&#10;', null];
+
+        yield 'empty' => ['', null];
+    }
+
+    public function testDurationAttributeIsNullWhenAbsent(): void
+    {
+        self::assertNull($this->root->durationAttribute('cacheDuration'));
+    }
+
+    public function testLocalizedTextsKeysEachChildByItsLanguage(): void
+    {
+        $element = (new Samples())->element(<<<'XML'
+            <saml:Names>
+              <saml:Name xml:lang="en">Example</saml:Name>
+              <saml:Name xml:lang="fr">Exemple</saml:Name>
+              <saml:Name>No language</saml:Name>
+              <saml:Name xml:lang="en">Replaced</saml:Name>
+              <saml:Name xml:lang="en-US"/>
+              <samlp:Name xml:lang="de">Wrong namespace</samlp:Name>
+            </saml:Names>
+            XML);
+
+        self::assertSame(
+            ['en' => 'Replaced', 'fr' => 'Exemple', '' => 'No language', 'en-US' => ''],
+            $element->localizedTexts(XmlNamespace::Assertion, 'Name'),
+        );
+        self::assertSame([], $element->localizedTexts(XmlNamespace::Assertion, 'Missing'));
+    }
+
+    #[DataProvider('provideLocalizedTextsFilesAnInvalidLanguageUnderTheEmptyKeyCases')]
+    public function testLocalizedTextsFilesAnInvalidLanguageUnderTheEmptyKey(string $language): void
+    {
+        $element = (new Samples())->element(\sprintf('<saml:Names><saml:Name xml:lang="%s">x</saml:Name></saml:Names>', $language));
+
+        self::assertSame(['' => 'x'], $element->localizedTexts(XmlNamespace::Assertion, 'Name'));
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function provideLocalizedTextsFilesAnInvalidLanguageUnderTheEmptyKeyCases(): iterable
+    {
+        yield 'digits only' => ['123'];
+
+        yield 'primary subtag over eight letters' => ['abcdefghi'];
+
+        yield 'empty subtag' => ['en-'];
+
+        yield 'leading text' => ['1en'];
+
+        yield 'trailing newline' => ['en&#10;'];
+    }
+
+    public function testLocalizedTextsRejectsChildElements(): void
+    {
+        $this->expectException(XmlException::class);
+        $this->expectExceptionMessage('Element <saml:Name> must contain only text.');
+
+        (new Samples())->element('<saml:Names><saml:Name xml:lang="en">a<saml:Inner/></saml:Name></saml:Names>')
+            ->localizedTexts(XmlNamespace::Assertion, 'Name')
+        ;
+    }
+
+    public function testListAttribute(): void
+    {
+        $element = (new Samples())->element("<saml:List Items=\" first\n second\tthird  \" Empty=\"  \"/>");
+
+        self::assertSame(['first', 'second', 'third'], $element->listAttribute('Items'));
+        self::assertSame([], $element->listAttribute('Empty'));
+        self::assertSame([], $element->listAttribute('Missing'));
     }
 
     public function testRequireNcNameAttribute(): void

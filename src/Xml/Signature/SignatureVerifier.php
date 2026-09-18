@@ -242,11 +242,8 @@ final readonly class SignatureVerifier
     private function readInclusivePrefixes(Element $parent): array
     {
         $inclusiveNamespaces = $parent->child(XmlNamespace::ExclusiveCanonicalization, 'InclusiveNamespaces');
-        $prefixList = $inclusiveNamespaces?->attribute('PrefixList') ?? '';
-        $prefixes = preg_split('/\s+/', $prefixList, -1, \PREG_SPLIT_NO_EMPTY);
-        \assert(\is_array($prefixes));
 
-        return $prefixes;
+        return $inclusiveNamespaces?->listAttribute('PrefixList') ?? [];
     }
 
     /**

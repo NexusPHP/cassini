@@ -64,14 +64,16 @@ final readonly class Samples
     }
 
     /**
-     * Parses a fragment with the `saml`, `samlp`, `xsi` and `xs` prefixes already in scope.
+     * Parses a fragment with the `saml`, `samlp`, `md`, `ds`, `xsi` and `xs` prefixes already in scope.
      */
     public function element(string $fragment): Element
     {
         $document = (new DocumentLoader())->load(\sprintf(
-            '<root xmlns:saml="%s" xmlns:samlp="%s" xmlns:xsi="%s" xmlns:xs="%s">%s</root>',
+            '<root xmlns:saml="%s" xmlns:samlp="%s" xmlns:md="%s" xmlns:ds="%s" xmlns:xsi="%s" xmlns:xs="%s">%s</root>',
             XmlNamespace::Assertion->value,
             XmlNamespace::Protocol->value,
+            XmlNamespace::Metadata->value,
+            XmlNamespace::Signature->value,
             XmlNamespace::SchemaInstance->value,
             XmlNamespace::Schema->value,
             $fragment,
