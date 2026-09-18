@@ -30,7 +30,14 @@ final readonly class Certificate
     public function __construct(private \OpenSSLCertificate $certificate)
     {
         $publicKey = openssl_pkey_get_public($certificate);
-        \assert($publicKey instanceof \OpenSSLAsymmetricKey);
+
+        if (false === $publicKey) {
+            throw new CredentialException(\sprintf(
+                'Reading the public key of the certificate failed: %s',
+                (new OpensslErrorQueue())->drain(),
+            ));
+        }
+
         $parsed = openssl_x509_parse($certificate);
         \assert(\is_array($parsed) && \is_int($parsed['validFrom_time_t']) && \is_int($parsed['validTo_time_t']));
 

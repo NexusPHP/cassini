@@ -77,6 +77,19 @@ final class CertificateTest extends TestCase
         Certificate::fromDer('garbage');
     }
 
+    public function testRejectsACertificateWhosePublicKeyCannotBeRead(): void
+    {
+        $rsaEncryption = hex2bin('2a864886f70d010101');
+        $unknownAlgorithm = hex2bin('2a864886f70d01017f');
+        self::assertIsString($rsaEncryption);
+        self::assertIsString($unknownAlgorithm);
+
+        $this->expectException(CredentialException::class);
+        $this->expectExceptionMessageMatches('/^Reading the public key of the certificate failed: .*/');
+
+        Certificate::fromDer(str_replace($rsaEncryption, $unknownAlgorithm, (new Keys())->rsaCertificate()->toDer()));
+    }
+
     public function testFromFileRejectsMissingFile(): void
     {
         $this->expectException(CredentialException::class);
