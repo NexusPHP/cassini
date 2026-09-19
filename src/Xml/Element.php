@@ -78,7 +78,7 @@ final readonly class Element
      */
     public function forbidChild(XmlNamespace $namespace, string $localName, string $reason): void
     {
-        if (null !== $this->child($namespace, $localName)) {
+        if ($this->child($namespace, $localName) instanceof self) {
             throw new XmlException(\sprintf(
                 'Child <%s> of <%s> %s.',
                 $namespace->qualify($localName),
@@ -433,7 +433,7 @@ final readonly class Element
     {
         $text = $this->text();
 
-        if ('' === trim($text)) {
+        if (trim($text) === '') {
             throw new XmlException(\sprintf('Element <%s> must not be empty.', $this->node->nodeName));
         }
 

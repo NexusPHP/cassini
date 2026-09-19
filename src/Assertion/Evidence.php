@@ -44,7 +44,7 @@ final readonly class Evidence
      */
     public static function fromXml(Element $element): self
     {
-        if ([] === $element->childElements()) {
+        if ($element->childElements() === []) {
             throw new XmlException(\sprintf(
                 'Element <%s> must hold at least one reference or assertion.',
                 $element->node->nodeName,

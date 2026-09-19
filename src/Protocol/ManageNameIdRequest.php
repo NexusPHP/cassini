@@ -53,9 +53,10 @@ final readonly class ManageNameIdRequest extends AbstractMessage
         $element->forbidChild(XmlNamespace::Protocol, 'NewEncryptedID', 'must be decrypted first');
 
         $newId = $element->singleChild(XmlNamespace::Protocol, 'NewID')?->requireText();
-        $terminate = null !== $element->singleChild(XmlNamespace::Protocol, 'Terminate');
+        $changes = null !== $newId;
+        $terminates = $element->singleChild(XmlNamespace::Protocol, 'Terminate') instanceof Element;
 
-        if ((null !== $newId) === $terminate) {
+        if ($changes === $terminates) {
             throw new XmlException(\sprintf(
                 'Element <%s> must hold either a <samlp:NewID> or a <samlp:Terminate>.',
                 $element->node->nodeName,

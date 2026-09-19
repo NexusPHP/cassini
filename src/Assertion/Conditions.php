@@ -64,7 +64,7 @@ final readonly class Conditions
                 AudienceRestriction::fromXml(...),
                 $element->children(XmlNamespace::Assertion, 'AudienceRestriction'),
             ),
-            null !== $element->singleChild(XmlNamespace::Assertion, 'OneTimeUse'),
+            $element->singleChild(XmlNamespace::Assertion, 'OneTimeUse') instanceof Element,
             null === $proxyRestriction ? null : ProxyRestriction::fromXml($proxyRestriction),
         );
     }
