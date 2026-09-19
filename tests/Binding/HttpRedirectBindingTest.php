@@ -13,6 +13,7 @@ declare(strict_types=1);
 
 namespace Nexus\Cassini\Tests\Binding;
 
+use Nexus\Cassini\Binding\AbstractUserAgentBinding;
 use Nexus\Cassini\Binding\HttpRedirectBinding;
 use Nexus\Cassini\Binding\InboundMessage;
 use Nexus\Cassini\Binding\RedirectSignature;
@@ -39,6 +40,7 @@ use PHPUnit\Framework\TestCase;
 /**
  * @internal
  */
+#[CoversClass(AbstractUserAgentBinding::class)]
 #[CoversClass(HttpRedirectBinding::class)]
 #[CoversClass(InboundMessage::class)]
 final class HttpRedirectBindingTest extends TestCase
@@ -152,6 +154,10 @@ final class HttpRedirectBindingTest extends TestCase
         yield 'a space' => ['https://idp.example.com/s so'];
 
         yield 'a delete character' => ["https://idp.example.com/sso\x7F"];
+
+        yield 'a backslash' => ['https://idp.example.com\@evil.example/sso'];
+
+        yield 'text that is not UTF-8' => ["https://idp.example.com/\xE9/sso"];
 
         yield 'another scheme' => ['javascript:alert(1)'];
 
@@ -513,7 +519,7 @@ final class HttpRedirectBindingTest extends TestCase
     public function testARepeatedParameterIsRefused(string $name, string $query): void
     {
         $this->expectException(BindingException::class);
-        $this->expectExceptionMessage(\sprintf('Query parameter %s is repeated.', $name));
+        $this->expectExceptionMessage(\sprintf('Parameter %s is repeated.', $name));
 
         $this->binding()->decode(new ServerRequest('GET', \sprintf('https://idp.example.com/sso?%s', $query)));
     }
@@ -532,7 +538,7 @@ final class HttpRedirectBindingTest extends TestCase
     public function testAnAmbiguousParameterNameIsRefused(string $name, string $spelling): void
     {
         $this->expectException(BindingException::class);
-        $this->expectExceptionMessage(\sprintf('Query parameter %s has an ambiguous spelling.', $name));
+        $this->expectExceptionMessage(\sprintf('Parameter %s has an ambiguous spelling.', $name));
 
         $this->binding()->decode(new ServerRequest(
             'GET',

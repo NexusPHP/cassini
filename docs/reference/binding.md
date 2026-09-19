@@ -63,7 +63,7 @@ If the binding has a `signingKey`, `encode()` signs the query string of each mes
 |---|---|
 | `$message` is not a protocol message. Refer to `MessageParameter`. | `BindingException` |
 | `$message` is not the document element | `BindingException` |
-| `$destination` is not an absolute `http` or `https` URL, or it has a fragment, a space or a control character | `BindingException` |
+| `$destination` is not an absolute `http` or `https` URL, or it has a fragment, a backslash, a space, a control character or text that is not UTF-8 | `BindingException` |
 | The query string of `$destination` has a binding parameter | `BindingException` |
 | `$message` has a `<ds:Signature>` child and the binding has no `signingKey` | `BindingException` |
 | The binding has a `signingKey` and the `Destination` attribute of `$message` is not equal to `$destination` (section 3.4.5.2) | `BindingException` |
@@ -94,6 +94,89 @@ If the binding has a `signingKey`, `encode()` signs the query string of each mes
 
 `decode()` does not verify the signature. Refer to `RedirectSignature`.
 
+## HttpPostBinding
+
+Bindings section 3.5. Implements `MessageEncoderInterface` and `MessageDecoderInterface`.
+
+| Constructor parameter | Type | Default |
+|---|---|---|
+| `responseFactory` | `ResponseFactoryInterface` | |
+| `streamFactory` | `StreamFactoryInterface` | |
+| `loader` | `DocumentLoader` | `new DocumentLoader(HttpPostBinding::DEFAULT_MAX_BYTES)` |
+
+| Constant | Value |
+|---|---|
+| `DEFAULT_MAX_BYTES` | `262144` |
+| `SCRIPT_HASH` | `sha256-8lDeP0UDwCO6/RhblgeH/ctdBzjVpJxrXizsnIk3cEQ=` |
+
+A `DocumentLoader` that you make has its own limit. `new DocumentLoader()` has a limit of 4 MiB, not the default of the binding.
+
+### encode()
+
+`encode()` returns a response with the status `200`. The body is a page with a form. The page is valid XHTML 1.0, and the response sends it as `text/html`. The `action` of the form is the destination, and the `method` is `post`.
+
+A script in the page submits the form. The page also shows a `Continue` button, for a user agent that does not run the script. The text of the page is English, and you cannot change it.
+
+The response has these headers:
+
+| Header | Value |
+|---|---|
+| `Content-Type` | `text/html; charset=UTF-8` |
+| `Content-Security-Policy` | `default-src 'none'; script-src 'sha256-8lDeP0UDwCO6/RhblgeH/ctdBzjVpJxrXizsnIk3cEQ='` |
+| `Cache-Control` | `no-cache, no-store` |
+| `Pragma` | `no-cache` |
+
+`SCRIPT_HASH` is the content security policy source of the script. The script is always the same, and the hash does not change between responses.
+
+The form has these hidden controls:
+
+| Control | Condition |
+|---|---|
+| `SAMLRequest` or `SAMLResponse` | Always. The value is the base64 text of the message. Refer to `MessageParameter`. |
+| `RelayState` | `$relayState` is not `null` and is not empty. |
+
+`encode()` does not change `$message`. An XML signature stays in the element. Sign the element before you call `encode()`.
+
+`encode()` does not apply the 80-byte limit of section 3.5.3 to the relay state.
+
+`encode()` throws in these conditions:
+
+| Condition | Exception |
+|---|---|
+| `$message` is not a protocol message. Refer to `MessageParameter`. | `BindingException` |
+| `$message` is not the document element | `BindingException` |
+| `$destination` is not an absolute `http` or `https` URL, or it has a fragment, a backslash, a space, a control character or text that is not UTF-8 | `BindingException` |
+| `$message` has a `<ds:Signature>` child and its `Destination` attribute is not equal to `$destination` (section 3.5.5.2) | `BindingException` |
+| `$relayState` has a control character, a line break or text that is not UTF-8. An HTML form cannot return such a value without a change. | `BindingException` |
+
+A signed assertion in a message that has no signature does not make the `Destination` attribute necessary.
+
+### decode()
+
+`decode()` reads the parsed body of the request. If the parsed body is not an array, or is an empty array, `decode()` reads the body of the request as a form.
+
+`decode()` ignores other controls. It permits white space in the base64 value, because a sender can wrap its lines.
+
+The `maxBytes` value of the loader applies to the decoded message. It does not apply to the body of the request. `decode()` does not decode a control that is longer than two times `maxBytes`. Set a limit for the size of the request body in your server.
+
+`decode()` throws in these conditions:
+
+| Condition | Exception |
+|---|---|
+| The method of the request is not `POST` | `BindingException` |
+| `SAMLRequest`, `SAMLResponse` or `RelayState` is not one text value | `BindingException` |
+| `decode()` reads the body, and a control of the binding occurs more than one time, or its name is URL-encoded, starts with a space, or has an array suffix | `BindingException` |
+| The form has no message control with a value, or has both | `BindingException` |
+| The message control is longer than two times `maxBytes` of the loader | `BindingException` |
+| The message is not valid base64 | `BindingException` |
+| The message is larger than `maxBytes` of the loader, or is not safe XML | `XmlException` |
+| The element is not a protocol message | `BindingException` |
+| A response arrives in `SAMLRequest`, or a request arrives in `SAMLResponse` | `BindingException` |
+
+If the framework parsed the body, the controls are as PHP read them. PHP keeps the last value of a repeated control.
+
+`decode()` does not verify the XML signature of the message. Use `SignatureVerifier`.
+
 ## InboundMessage
 
 A message that a binding received. The binding does not verify the message.
@@ -107,9 +190,9 @@ A message that a binding received. The binding does not verify the message.
 
 `binding` is the case of `Nexus\Cassini\Protocol\Binding` for the binding that received the message.
 
-`relayState` is `null` if the `RelayState` parameter is absent or has no value. `HttpRedirectBinding` reads the value with the form encoding. A `+` in the value becomes a space.
+`relayState` is `null` if the binding received no relay state, or an empty one. `HttpRedirectBinding` reads the value with the form encoding, and a `+` in the value becomes a space. `HttpPostBinding` does the same when it reads the body. It does not change a value that the framework parsed.
 
-`querySignature` is `null` if the query string has no `Signature` parameter. It is not the XML signature of the message.
+`querySignature` is `null` if the query string has no `Signature` parameter. It is not the XML signature of the message. `HttpPostBinding` does not set it.
 
 ## RedirectSignature
 

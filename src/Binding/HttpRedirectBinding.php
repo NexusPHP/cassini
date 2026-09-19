@@ -30,11 +30,10 @@ use Psr\Http\Message\ServerRequestInterface;
  *
  * @see https://docs.oasis-open.org/security/saml/v2.0/saml-bindings-2.0-os.pdf SAML bindings §3.4
  */
-final readonly class HttpRedirectBinding implements MessageDecoderInterface, MessageEncoderInterface
+final readonly class HttpRedirectBinding extends AbstractUserAgentBinding implements MessageDecoderInterface, MessageEncoderInterface
 {
     public const string DEFLATE_ENCODING = 'urn:oasis:names:tc:SAML:2.0:bindings:URL-Encoding:DEFLATE';
     public const int DEFAULT_MAX_BYTES = 256 * 1024;
-    private const string RELAY_STATE = 'RelayState';
     private const string SIGNATURE_ALGORITHM = 'SigAlg';
     private const string SIGNATURE = 'Signature';
     private const string ENCODING = 'SAMLEncoding';
@@ -52,8 +51,9 @@ final readonly class HttpRedirectBinding implements MessageDecoderInterface, Mes
         #[\SensitiveParameter]
         private ?PrivateKey $signingKey = null,
         private SignatureAlgorithm $signatureAlgorithm = SignatureAlgorithm::RsaSha256,
-        private DocumentLoader $loader = new DocumentLoader(self::DEFAULT_MAX_BYTES),
+        DocumentLoader $loader = new DocumentLoader(self::DEFAULT_MAX_BYTES),
     ) {
+        parent::__construct($loader);
     }
 
     /**
@@ -62,15 +62,10 @@ final readonly class HttpRedirectBinding implements MessageDecoderInterface, Mes
     #[\Override]
     public function encode(\DOMElement $message, string $destination, ?string $relayState = null): ResponseInterface
     {
-        $parameter = MessageParameter::fromMessage($message);
-        $document = $message->ownerDocument;
-
-        if (! $document instanceof \DOMDocument || $document->documentElement !== $message) {
-            throw new BindingException(\sprintf('Message <%s> must be the document element.', $message->nodeName));
-        }
-
+        $parameter = $this->outboundParameter($message);
+        $this->assertDestination($destination);
         $separator = $this->separator($destination);
-        $copy = $document->cloneNode(true);
+        $copy = $message->ownerDocument?->cloneNode(true);
         \assert($copy instanceof \DOMDocument);
         $root = $copy->documentElement;
         \assert($root instanceof \DOMElement);
@@ -114,7 +109,7 @@ final readonly class HttpRedirectBinding implements MessageDecoderInterface, Mes
         // PSR-7 URIs may re-encode the query, and the signature covers it as the sender encoded it.
         $query = $request->getServerParams()['QUERY_STRING'] ?? '';
         $query = \is_string($query) && '' !== $query ? $query : $request->getUri()->getQuery();
-        $parameters = $this->rawParameters($query);
+        $parameters = $this->rawParameters($query, self::PARAMETER_NAMES);
         $isRequest = isset($parameters[MessageParameter::Request->value]);
         $isResponse = isset($parameters[MessageParameter::Response->value]);
 
@@ -127,15 +122,7 @@ final readonly class HttpRedirectBinding implements MessageDecoderInterface, Mes
         }
 
         $parameter = $isRequest ? MessageParameter::Request : MessageParameter::Response;
-        $message = $this->inflate($parameter, $parameters[$parameter->value]);
-
-        if (MessageParameter::fromMessage($message->node) !== $parameter) {
-            throw new BindingException(\sprintf(
-                'Element <%s> must not arrive in the %s parameter.',
-                $message->node->nodeName,
-                $parameter->value,
-            ));
-        }
+        $message = $this->parse($parameter, $this->inflate($parameter, $parameters[$parameter->value]));
 
         // SAML bindings §3.4.4.1: the sender removes the XML signature of the message.
         $message->forbidChild(XmlNamespace::Signature, 'Signature', 'must not arrive over HTTP-Redirect');
@@ -154,16 +141,8 @@ final readonly class HttpRedirectBinding implements MessageDecoderInterface, Mes
      */
     private function separator(string $destination): string
     {
-        $parts = parse_url($destination);
-        $isHttp = \is_array($parts)
-            && isset($parts['host'])
-            && \in_array(strtolower($parts['scheme'] ?? ''), ['http', 'https'], true);
-
-        if (! $isHttp || preg_match('/[\x00-\x20\x7F#]/', $destination) === 1) {
-            throw new BindingException('The destination must be an absolute http or https URL without a fragment.');
-        }
-
-        $held = array_key_first($this->rawParameters($parts['query'] ?? ''));
+        $query = (string) parse_url($destination, \PHP_URL_QUERY);
+        $held = array_key_first($this->rawParameters($query, self::PARAMETER_NAMES));
 
         if (null !== $held) {
             throw new BindingException(\sprintf('The destination must not hold the %s parameter.', $held));
@@ -186,15 +165,7 @@ final readonly class HttpRedirectBinding implements MessageDecoderInterface, Mes
         #[\SensitiveParameter]
         PrivateKey $key,
     ): string {
-        // SAML bindings §3.4.5.2: a signed message names the URL it is sent to.
-        if ($message->getAttribute('Destination') !== $destination) {
-            throw new BindingException(\sprintf(
-                'Signed message <%s> must have the Destination "%s".',
-                $message->nodeName,
-                $destination,
-            ));
-        }
-
+        $this->assertDestinationAttribute($message, $destination);
         $query = \sprintf(
             '%s&%s=%s',
             $query,
@@ -207,41 +178,9 @@ final readonly class HttpRedirectBinding implements MessageDecoderInterface, Mes
     }
 
     /**
-     * @return array<string, string> Values as received, still URL-encoded
-     *
      * @throws BindingException
      */
-    private function rawParameters(string $query): array
-    {
-        $parameters = [];
-
-        foreach (explode('&', $query) as $pair) {
-            $parts = explode('=', $pair, 2);
-            // PHP reads an encoded name, a leading space and an array suffix as the plain name.
-            $name = explode('[', ltrim(urldecode($parts[0])))[0];
-
-            if (! \in_array($name, self::PARAMETER_NAMES, true)) {
-                continue;
-            }
-
-            if ($parts[0] !== $name) {
-                throw new BindingException(\sprintf('Query parameter %s has an ambiguous spelling.', $name));
-            }
-
-            if (isset($parameters[$name])) {
-                throw new BindingException(\sprintf('Query parameter %s is repeated.', $name));
-            }
-
-            $parameters[$name] = $parts[1] ?? '';
-        }
-
-        return $parameters;
-    }
-
-    /**
-     * @throws BindingException
-     */
-    private function inflate(MessageParameter $parameter, string $value): Element
+    private function inflate(MessageParameter $parameter, string $value): string
     {
         $deflated = base64_decode(rawurldecode($value), true);
 
@@ -260,10 +199,7 @@ final readonly class HttpRedirectBinding implements MessageDecoderInterface, Mes
             ));
         }
 
-        $root = $this->loader->load($xml)->documentElement;
-        \assert($root instanceof \DOMElement);
-
-        return new Element($root);
+        return $xml;
     }
 
     /**

@@ -83,6 +83,24 @@ The exception messages of `decode()` do not contain the values of `SAMLEncoding`
 
 `decode()` does not verify the signature, because the trusted keys depend on the issuer of the message. A message with no `querySignature` has no signed query string.
 
+## Messages in a form
+
+The HTTP-POST binding sends a page that submits a form with a script. `HttpPostBinding` gives the page its own content security policy. The policy permits only the script of the page, by its hash.
+
+The script is always the same, and thus its hash is a constant. An application that has its own policy adds `HttpPostBinding::SCRIPT_HASH` to it one time. A nonce does not give this. A user agent applies each policy of a response, and the application cannot know a nonce that changes for each response.
+
+A user agent can block the script and continue to run scripts. It then does not show `<noscript>` content. The page shows its `Continue` button at all times, and the user is not left with an empty page.
+
+The destination and the relay state go into attributes of the page. `encode()` escapes them, and a value cannot add markup to the page.
+
+`encode()` refuses a destination that is not an absolute `http` or `https` URL. It also refuses a backslash, because a user agent reads a backslash as a slash and then sends the form to a different host than PHP sees. These checks examine the form of the URL only. They do not show that the receiver is the correct one. Get the destination from the metadata of the receiver.
+
+An HTML form cannot return a control character, a line break or text that is not UTF-8 without a change. `encode()` refuses such a relay state, because the receiver must get the same value that the sender gave.
+
+When `decode()` reads the body, it uses the same rules as the HTTP-Redirect binding for a repeated control and for a name that PHP reads as a different name. It does not use the form parser of PHP, which stops after a set number of controls. If the framework parsed the body, the controls are as PHP read them, and `decode()` refuses a control that is not one text value.
+
+The XML parser uses much processor time for some large documents. A message of 1 MiB with many attributes on one element uses approximately 10 seconds, before a signature check is possible. The default size limit of the binding is 256 KiB, and a message from an identity provider is usually smaller than 150 KiB. The limit applies to the decoded message. Set a limit for the size of the request body and for the time of the request in your server.
+
 ## What the library does not do
 
 The models give the structure of a message. The library does not examine these items:
