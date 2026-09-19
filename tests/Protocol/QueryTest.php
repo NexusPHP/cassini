@@ -81,10 +81,10 @@ final class QueryTest extends TestCase
     public function testAuthnQueryRoundTrips(): void
     {
         $samples = new Samples();
-        $full = $this->message('AuthnQuery', ' SessionIndex="_s1"', self::SUBJECT.<<<'XML'
+        $full = $this->message('AuthnQuery', ' SessionIndex="_s1"', <<<'XML'
+            <saml:Subject><saml:NameID>scott</saml:NameID></saml:Subject>
             <samlp:RequestedAuthnContext>
-              <saml:AuthnContextClassRef
-                xmlns:saml="urn:oasis:names:tc:SAML:2.0:assertion">urn:oasis:names:tc:SAML:2.0:ac:classes:Password</saml:AuthnContextClassRef>
+              <saml:AuthnContextClassRef>urn:oasis:names:tc:SAML:2.0:ac:classes:Password</saml:AuthnContextClassRef>
             </samlp:RequestedAuthnContext>
             XML);
         $query = AuthnQuery::fromXml($samples->element($full));
@@ -117,11 +117,11 @@ final class QueryTest extends TestCase
     public function testAttributeQueryRoundTrips(): void
     {
         $samples = new Samples();
-        $full = $this->message(
-            'AttributeQuery',
-            '',
-            self::SUBJECT.'<saml:Attribute Name="mail"/><saml:Attribute Name="givenName"/>',
-        );
+        $full = $this->message('AttributeQuery', '', <<<'XML'
+            <saml:Subject><saml:NameID>scott</saml:NameID></saml:Subject>
+            <saml:Attribute Name="mail"/>
+            <saml:Attribute Name="givenName"/>
+            XML);
         $query = AttributeQuery::fromXml($samples->element($full));
 
         self::assertSame(
@@ -144,7 +144,8 @@ final class QueryTest extends TestCase
     public function testAuthzDecisionQueryRoundTrips(): void
     {
         $samples = new Samples();
-        $full = $this->message('AuthzDecisionQuery', ' Resource="https://sp.example.com/reports"', self::SUBJECT.<<<'XML'
+        $full = $this->message('AuthzDecisionQuery', ' Resource="https://sp.example.com/reports"', <<<'XML'
+            <saml:Subject><saml:NameID>scott</saml:NameID></saml:Subject>
             <saml:Action Namespace="urn:oasis:names:tc:SAML:1.0:action:ghpp">GET</saml:Action>
             <saml:Action Namespace="urn:example:actions">export</saml:Action>
             <saml:Evidence>
@@ -169,7 +170,10 @@ final class QueryTest extends TestCase
         self::assertNull(AuthzDecisionQuery::fromXml($samples->element($this->message(
             'AuthzDecisionQuery',
             ' Resource=""',
-            self::SUBJECT.'<saml:Action Namespace="urn:example:actions">export</saml:Action>',
+            <<<'XML'
+                <saml:Subject><saml:NameID>scott</saml:NameID></saml:Subject>
+                <saml:Action Namespace="urn:example:actions">export</saml:Action>
+                XML,
         )))->evidence);
     }
 
@@ -257,7 +261,7 @@ final class QueryTest extends TestCase
         yield 'decision query without an action' => [
             AuthzDecisionQuery::fromXml(...),
             \sprintf('<samlp:AuthzDecisionQuery %s Resource="urn:r">%s</samlp:AuthzDecisionQuery>', self::HEADER, self::SUBJECT),
-            'Element <samlp:AuthzDecisionQuery> must name at least one action.',
+            'Element <samlp:AuthzDecisionQuery> must hold at least one <saml:Action>.',
         ];
 
         yield 'decision query with repeated evidence' => [

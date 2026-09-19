@@ -17,14 +17,13 @@ use Nexus\Cassini\Exception\XmlException;
 use Nexus\Cassini\Protocol\Binding;
 use Nexus\Cassini\Xml\Element;
 use Nexus\Cassini\Xml\ElementBuilder;
-use Nexus\Cassini\Xml\XmlNamespace;
 
 /**
  * Indexed protocol endpoint of a role, carried by elements such as `<md:AssertionConsumerService>`.
  *
  * @see https://docs.oasis-open.org/security/saml/v2.0/saml-metadata-2.0-os.pdf SAML metadata §2.2.3
  */
-final readonly class IndexedEndpoint
+final readonly class IndexedEndpoint extends Endpoint
 {
     /**
      * @param list<Element>         $content
@@ -32,18 +31,20 @@ final readonly class IndexedEndpoint
      */
     public function __construct(
         public int $index,
-        public Binding|string $binding,
-        public string $location,
+        Binding|string $binding,
+        string $location,
         public ?bool $isDefault = null,
-        public ?string $responseLocation = null,
-        public array $content = [],
-        public array $otherAttributes = [],
+        ?string $responseLocation = null,
+        array $content = [],
+        array $otherAttributes = [],
     ) {
+        parent::__construct($binding, $location, $responseLocation, $content, $otherAttributes);
     }
 
     /**
      * @throws XmlException
      */
+    #[\Override]
     public static function fromXml(Element $element): self
     {
         return new self(
@@ -57,16 +58,12 @@ final readonly class IndexedEndpoint
         );
     }
 
-    public function toXml(\DOMDocument $document, string $localName): \DOMElement
+    #[\Override]
+    public function toXml(\DOMNode $parent, string $localName): \DOMElement
     {
-        return (new ElementBuilder(XmlNamespace::Metadata->element($document, $localName)))
-            ->attribute('Binding', $this->binding)
-            ->attribute('Location', $this->location)
-            ->attribute('ResponseLocation', $this->responseLocation)
+        return (new ElementBuilder(parent::toXml($parent, $localName)))
             ->attribute('index', $this->index)
             ->attribute('isDefault', $this->isDefault)
-            ->otherAttributes($this->otherAttributes)
-            ->import(...$this->content)
             ->node
         ;
     }

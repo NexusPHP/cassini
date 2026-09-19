@@ -33,11 +33,11 @@ final readonly class NameIdMappingRequest extends AbstractMessage
         \DateTimeImmutable $issueInstant,
         public ?NameId $nameId,
         public NameIdPolicy $nameIdPolicy,
+        public ?Element $baseId = null,
         ?NameId $issuer = null,
         ?string $destination = null,
         null|Consent|string $consent = null,
         array $extensions = [],
-        public ?Element $baseId = null,
     ) {
         parent::__construct($id, $issueInstant, $issuer, $destination, $consent, $extensions);
     }
@@ -69,12 +69,12 @@ final readonly class NameIdMappingRequest extends AbstractMessage
     }
 
     #[\Override]
-    public function toXml(\DOMDocument $document): \DOMElement
+    public function toXml(\DOMNode $parent): \DOMElement
     {
-        return $this->buildHeader($document, 'NameIDMappingRequest')
-            ->import($this->baseId)
-            ->append($this->nameId?->toXml($document), $this->nameIdPolicy->toXml($document))
-            ->node
-        ;
+        $request = $this->buildHeader($parent, 'NameIDMappingRequest')->import($this->baseId)->node;
+        $this->nameId?->toXml($request);
+        $this->nameIdPolicy->toXml($request);
+
+        return $request;
     }
 }

@@ -35,7 +35,7 @@ final class StatusTest extends TestCase
             </samlp:StatusCode>
           </samlp:StatusCode>
           <samlp:StatusMessage>Wrong password &amp; locked</samlp:StatusMessage>
-          <samlp:StatusDetail xmlns:ext="urn:example:ext">
+          <samlp:StatusDetail>
             <ext:Attempts xmlns:ext="urn:example:ext">3</ext:Attempts>
             <ext:Until xmlns:ext="urn:example:ext">2026-09-15T13:00:00Z</ext:Until>
           </samlp:StatusDetail>

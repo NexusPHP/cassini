@@ -83,14 +83,13 @@ final class NameIdManagementTest extends TestCase
 
         self::assertSame('_old', $request->nameId->value);
         self::assertSame('_new', $request->newId);
-        self::assertFalse($request->terminate);
         self::assertSame($full, $samples->serialize($request->toXml(new \DOMDocument())));
         self::assertSame($full, $samples->serialize((new ManageNameIdRequest(
             '_m',
             new \DateTimeImmutable('2026-09-15T12:00:00Z'),
             new NameId('_old', NameIdFormat::Persistent),
+            '_new',
             new NameId('https://sp.example.com'),
-            newId: '_new',
         ))->toXml(new \DOMDocument())));
     }
 
@@ -101,14 +100,13 @@ final class NameIdManagementTest extends TestCase
         $request = ManageNameIdRequest::fromXml($samples->element($full));
 
         self::assertNull($request->newId);
-        self::assertTrue($request->terminate);
         self::assertSame($full, $samples->serialize($request->toXml(new \DOMDocument())));
         self::assertSame($full, $samples->serialize((new ManageNameIdRequest(
             '_m',
             new \DateTimeImmutable('2026-09-15T12:00:00Z'),
             new NameId('_old', NameIdFormat::Persistent),
+            null,
             new NameId('https://sp.example.com'),
-            terminate: true,
         ))->toXml(new \DOMDocument())));
     }
 
@@ -133,6 +131,11 @@ final class NameIdManagementTest extends TestCase
         yield 'no name identifier' => [
             '<samlp:Terminate/>',
             'Element <samlp:ManageNameIDRequest> is missing the required <saml:NameID> child.',
+        ];
+
+        yield 'repeated name identifier' => [
+            '<saml:NameID>a</saml:NameID><saml:NameID>b</saml:NameID><samlp:Terminate/>',
+            'Element <samlp:ManageNameIDRequest> has more than one <saml:NameID> child.',
         ];
 
         yield 'encrypted identifier' => [
@@ -283,6 +286,16 @@ final class NameIdManagementTest extends TestCase
             '<saml:BaseID/><saml:BaseID/><samlp:NameIDPolicy/>',
             'Element <samlp:NameIDMappingRequest> has more than one <saml:BaseID> child.',
         ];
+
+        yield 'repeated name identifier' => [
+            '<saml:NameID>a</saml:NameID><saml:NameID>b</saml:NameID><samlp:NameIDPolicy/>',
+            'Element <samlp:NameIDMappingRequest> has more than one <saml:NameID> child.',
+        ];
+
+        yield 'repeated policy' => [
+            '<saml:NameID>a</saml:NameID><samlp:NameIDPolicy/><samlp:NameIDPolicy/>',
+            'Element <samlp:NameIDMappingRequest> has more than one <samlp:NameIDPolicy> child.',
+        ];
     }
 
     public function testMappingRequestRejectsAnotherMessage(): void
@@ -335,6 +348,15 @@ final class NameIdManagementTest extends TestCase
         yield 'no name identifier' => [
             \sprintf('<samlp:NameIDMappingResponse %s>%s</samlp:NameIDMappingResponse>', self::HEADER, $status),
             'Element <samlp:NameIDMappingResponse> is missing the required <saml:NameID> child.',
+        ];
+
+        yield 'repeated name identifier' => [
+            \sprintf(
+                '<samlp:NameIDMappingResponse %s>%s<saml:NameID>a</saml:NameID><saml:NameID>b</saml:NameID></samlp:NameIDMappingResponse>',
+                self::HEADER,
+                $status,
+            ),
+            'Element <samlp:NameIDMappingResponse> has more than one <saml:NameID> child.',
         ];
 
         yield 'encrypted identifier' => [

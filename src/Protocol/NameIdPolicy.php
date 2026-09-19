@@ -45,9 +45,9 @@ final readonly class NameIdPolicy
         );
     }
 
-    public function toXml(\DOMDocument $document): \DOMElement
+    public function toXml(\DOMNode $parent): \DOMElement
     {
-        return (new ElementBuilder(XmlNamespace::Protocol->element($document, 'NameIDPolicy')))
+        return ElementBuilder::appendTo($parent, XmlNamespace::Protocol, 'NameIDPolicy')
             ->attribute('Format', $this->format)
             ->attribute('SPNameQualifier', $this->spNameQualifier)
             ->attribute('AllowCreate', $this->allowCreate)

@@ -163,6 +163,19 @@ final class LogoutTest extends TestCase
         self::assertSame($xml, $samples->serialize($request->toXml(new \DOMDocument())));
     }
 
+    public function testRequestRejectsRepeatedNameId(): void
+    {
+        $this->expectException(XmlException::class);
+        $this->expectExceptionMessage('Element <samlp:LogoutRequest> has more than one <saml:NameID> child.');
+
+        LogoutRequest::fromXml((new Samples())->element(<<<'XML'
+            <samlp:LogoutRequest ID="_l" Version="2.0" IssueInstant="2026-09-15T13:00:00Z">
+              <saml:NameID>a</saml:NameID>
+              <saml:NameID>b</saml:NameID>
+            </samlp:LogoutRequest>
+            XML));
+    }
+
     public function testRequestRejectsRepeatedBaseId(): void
     {
         $this->expectException(XmlException::class);
@@ -222,8 +235,8 @@ final class LogoutTest extends TestCase
             '_logout-1',
             new \DateTimeImmutable('2026-09-15T13:00:00Z'),
             new NameId('_opaque', NameIdFormat::Transient),
-            new NameId('https://sp.example.com'),
-            'https://idp.example.com/slo',
+            issuer: new NameId('https://sp.example.com'),
+            destination: 'https://idp.example.com/slo',
             sessionIndexes: ['_session-1', '_session-2'],
             notOnOrAfter: new \DateTimeImmutable('2026-09-15T13:05:00Z'),
             reason: 'urn:oasis:names:tc:SAML:2.0:logout:user',

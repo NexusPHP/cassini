@@ -32,8 +32,8 @@ final readonly class ManageNameIdResponse extends AbstractStatusResponse
     }
 
     #[\Override]
-    public function toXml(\DOMDocument $document): \DOMElement
+    public function toXml(\DOMNode $parent): \DOMElement
     {
-        return $this->buildResponseHeader($document, 'ManageNameIDResponse')->node;
+        return $this->buildResponseHeader($parent, 'ManageNameIDResponse')->node;
     }
 }

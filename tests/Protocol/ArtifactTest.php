@@ -212,5 +212,51 @@ final class ArtifactTest extends TestCase
                 XML,
             'Element <samlp:ArtifactResponse> must hold no more than one protocol message.',
         ];
+
+        yield 'a message on each side of the status' => [
+            <<<'XML'
+                <samlp:ArtifactResponse ID="_r" Version="2.0" IssueInstant="2026-09-15T12:00:00Z">
+                  <samlp:Response/>
+                  <samlp:Status><samlp:StatusCode Value="urn:oasis:names:tc:SAML:2.0:status:Success"/></samlp:Status>
+                  <samlp:Response/>
+                </samlp:ArtifactResponse>
+                XML,
+            'Element <samlp:ArtifactResponse> must hold no more than one protocol message.',
+        ];
+
+        yield 'a message before the status' => [
+            <<<'XML'
+                <samlp:ArtifactResponse ID="_r" Version="2.0" IssueInstant="2026-09-15T12:00:00Z">
+                  <samlp:Response/>
+                  <samlp:Status><samlp:StatusCode Value="urn:oasis:names:tc:SAML:2.0:status:Success"/></samlp:Status>
+                </samlp:ArtifactResponse>
+                XML,
+            'The protocol message of <samlp:ArtifactResponse> must follow its <samlp:Status>.',
+        ];
+
+        yield 'a message that does not follow the status directly' => [
+            <<<'XML'
+                <samlp:ArtifactResponse ID="_r" Version="2.0" IssueInstant="2026-09-15T12:00:00Z">
+                  <samlp:Status><samlp:StatusCode Value="urn:oasis:names:tc:SAML:2.0:status:Success"/></samlp:Status>
+                  <ds:Signature/>
+                  <samlp:Response/>
+                </samlp:ArtifactResponse>
+                XML,
+            'The protocol message of <samlp:ArtifactResponse> must follow its <samlp:Status>.',
+        ];
+    }
+
+    public function testResponseTakesNoHeaderElementAsItsMessage(): void
+    {
+        $response = ArtifactResponse::fromXml((new Samples())->element(<<<'XML'
+            <samlp:ArtifactResponse ID="_r" Version="2.0" IssueInstant="2026-09-15T12:00:00Z">
+              <samlp:Status><samlp:StatusCode Value="urn:oasis:names:tc:SAML:2.0:status:Success"/></samlp:Status>
+              <saml:Issuer>https://idp.example.com</saml:Issuer>
+              <ds:Signature/>
+              <samlp:Extensions><ext:Hint xmlns:ext="urn:example:ext"/></samlp:Extensions>
+            </samlp:ArtifactResponse>
+            XML));
+
+        self::assertNull($response->message);
     }
 }

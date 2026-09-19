@@ -66,26 +66,20 @@ final readonly class Status
         );
     }
 
-    public function toXml(\DOMDocument $document): \DOMElement
+    public function toXml(\DOMNode $parent): \DOMElement
     {
-        $nested = null;
+        $status = ElementBuilder::appendTo($parent, XmlNamespace::Protocol, 'Status');
+        $code = $status->node;
 
-        foreach (array_reverse($this->subCodes) as $subCode) {
-            $nested = (new ElementBuilder(XmlNamespace::Protocol->element($document, 'StatusCode')))
-                ->attribute('Value', $subCode)
-                ->append($nested)
+        foreach ([$this->code, ...$this->subCodes] as $value) {
+            $code = ElementBuilder::appendTo($code, XmlNamespace::Protocol, 'StatusCode')
+                ->attribute('Value', $value)
                 ->node
             ;
         }
 
-        $code = (new ElementBuilder(XmlNamespace::Protocol->element($document, 'StatusCode')))
-            ->attribute('Value', $this->code)
-            ->append($nested)
-        ;
-
-        return (new ElementBuilder(XmlNamespace::Protocol->element($document, 'Status')))
-            ->append($code->node)
-            ->texts(XmlNamespace::Protocol, 'StatusMessage', $this->message)
+        return $status
+            ->text(XmlNamespace::Protocol, 'StatusMessage', $this->message)
             ->wrap(XmlNamespace::Protocol, 'StatusDetail', ...$this->details)
             ->node
         ;

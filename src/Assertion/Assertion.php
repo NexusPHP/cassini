@@ -29,8 +29,8 @@ final readonly class Assertion
 
     /**
      * @param list<AuthnStatement>         $authnStatements
-     * @param list<AttributeStatement>     $attributeStatements
      * @param list<AuthzDecisionStatement> $authzDecisionStatements
+     * @param list<AttributeStatement>     $attributeStatements
      * @param list<Element>                $otherStatements         `<saml:Statement>` elements of an extension type
      */
     public function __construct(
@@ -39,10 +39,10 @@ final readonly class Assertion
         public NameId $issuer,
         public ?Subject $subject = null,
         public ?Conditions $conditions = null,
-        public array $authnStatements = [],
-        public array $attributeStatements = [],
         public ?Advice $advice = null,
+        public array $authnStatements = [],
         public array $authzDecisionStatements = [],
+        public array $attributeStatements = [],
         public array $otherStatements = [],
     ) {
     }
@@ -71,46 +71,39 @@ final readonly class Assertion
             NameId::fromXml($element->requireChild(XmlNamespace::Assertion, 'Issuer')),
             null === $subject ? null : Subject::fromXml($subject),
             null === $conditions ? null : Conditions::fromXml($conditions),
-            array_map(AuthnStatement::fromXml(...), $element->children(XmlNamespace::Assertion, 'AuthnStatement')),
-            array_map(
-                AttributeStatement::fromXml(...),
-                $element->children(XmlNamespace::Assertion, 'AttributeStatement'),
-            ),
             null === $advice ? null : Advice::fromXml($advice),
+            array_map(AuthnStatement::fromXml(...), $element->children(XmlNamespace::Assertion, 'AuthnStatement')),
             array_map(
                 AuthzDecisionStatement::fromXml(...),
                 $element->children(XmlNamespace::Assertion, 'AuthzDecisionStatement'),
+            ),
+            array_map(
+                AttributeStatement::fromXml(...),
+                $element->children(XmlNamespace::Assertion, 'AttributeStatement'),
             ),
             $element->children(XmlNamespace::Assertion, 'Statement'),
         );
     }
 
-    public function toXml(\DOMDocument $document): \DOMElement
+    public function toXml(\DOMNode $parent): \DOMElement
     {
-        return (new ElementBuilder(XmlNamespace::Assertion->element($document, 'Assertion')))
+        $builder = ElementBuilder::appendTo($parent, XmlNamespace::Assertion, 'Assertion')
             ->attribute('ID', $this->id)
             ->attribute('Version', self::VERSION)
             ->attribute('IssueInstant', $this->issueInstant)
-            ->append(
-                $this->issuer->toXml($document, 'Issuer'),
-                $this->subject?->toXml($document),
-                $this->conditions?->toXml($document),
-                $this->advice?->toXml($document),
-            )
-            ->import(...$this->otherStatements)
-            ->append(...array_map(
-                static fn(AuthnStatement $statement): \DOMElement => $statement->toXml($document),
-                $this->authnStatements,
-            ))
-            ->append(...array_map(
-                static fn(AuthzDecisionStatement $statement): \DOMElement => $statement->toXml($document),
-                $this->authzDecisionStatements,
-            ))
-            ->append(...array_map(
-                static fn(AttributeStatement $statement): \DOMElement => $statement->toXml($document),
-                $this->attributeStatements,
-            ))
-            ->node
         ;
+        $this->issuer->toXml($builder->node, 'Issuer');
+        $this->subject?->toXml($builder->node);
+        $this->conditions?->toXml($builder->node);
+        $this->advice?->toXml($builder->node);
+        $builder->importAll(...$this->otherStatements);
+
+        $statements = [...$this->authnStatements, ...$this->authzDecisionStatements, ...$this->attributeStatements];
+
+        foreach ($statements as $statement) {
+            $statement->toXml($builder->node);
+        }
+
+        return $builder->node;
     }
 }

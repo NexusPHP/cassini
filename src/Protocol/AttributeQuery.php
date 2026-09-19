@@ -56,14 +56,14 @@ final readonly class AttributeQuery extends AbstractSubjectQuery
     }
 
     #[\Override]
-    public function toXml(\DOMDocument $document): \DOMElement
+    public function toXml(\DOMNode $parent): \DOMElement
     {
-        return $this->buildQueryHeader($document, 'AttributeQuery')
-            ->append(...array_map(
-                static fn(Attribute $attribute): \DOMElement => $attribute->toXml($document),
-                $this->attributes,
-            ))
-            ->node
-        ;
+        $query = $this->buildQueryHeader($parent, 'AttributeQuery')->node;
+
+        foreach ($this->attributes as $attribute) {
+            $attribute->toXml($query);
+        }
+
+        return $query;
     }
 }

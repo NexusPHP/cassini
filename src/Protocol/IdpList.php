@@ -39,27 +39,20 @@ final readonly class IdpList
      */
     public static function fromXml(Element $element): self
     {
-        $entries = array_map(IdpEntry::fromXml(...), $element->children(XmlNamespace::Protocol, 'IDPEntry'));
-
-        if ([] === $entries) {
-            throw new XmlException(\sprintf(
-                'Element <%s> must hold at least one <samlp:IDPEntry>.',
-                $element->node->nodeName,
-            ));
-        }
-
-        return new self($entries, $element->singleChild(XmlNamespace::Protocol, 'GetComplete')?->requireText());
+        return new self(
+            array_map(IdpEntry::fromXml(...), $element->requireChildren(XmlNamespace::Protocol, 'IDPEntry')),
+            $element->singleChild(XmlNamespace::Protocol, 'GetComplete')?->requireText(),
+        );
     }
 
-    public function toXml(\DOMDocument $document): \DOMElement
+    public function toXml(\DOMNode $parent): \DOMElement
     {
-        return (new ElementBuilder(XmlNamespace::Protocol->element($document, 'IDPList')))
-            ->append(...array_map(
-                static fn(IdpEntry $entry): \DOMElement => $entry->toXml($document),
-                $this->entries,
-            ))
-            ->texts(XmlNamespace::Protocol, 'GetComplete', $this->getComplete)
-            ->node
-        ;
+        $builder = ElementBuilder::appendTo($parent, XmlNamespace::Protocol, 'IDPList');
+
+        foreach ($this->entries as $entry) {
+            $entry->toXml($builder->node);
+        }
+
+        return $builder->text(XmlNamespace::Protocol, 'GetComplete', $this->getComplete)->node;
     }
 }

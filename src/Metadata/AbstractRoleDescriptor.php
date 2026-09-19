@@ -47,7 +47,7 @@ abstract readonly class AbstractRoleDescriptor
     ) {
     }
 
-    abstract public function toXml(\DOMDocument $document): \DOMElement;
+    abstract public function toXml(\DOMNode $parent): \DOMElement;
 
     public function supportsProtocol(string $protocol = XmlNamespace::Protocol->value): bool
     {
@@ -103,10 +103,10 @@ abstract readonly class AbstractRoleDescriptor
         $organization = $element->singleChild(XmlNamespace::Metadata, 'Organization');
 
         return [
-            'keyDescriptors' => array_values(array_filter(
-                array_map(KeyDescriptor::fromXml(...), $element->children(XmlNamespace::Metadata, 'KeyDescriptor')),
-                static fn(KeyDescriptor $keyDescriptor): bool => [] !== $keyDescriptor->certificates,
-            )),
+            'keyDescriptors' => array_map(
+                KeyDescriptor::fromXml(...),
+                $element->children(XmlNamespace::Metadata, 'KeyDescriptor'),
+            ),
             'protocolSupportEnumeration' => $protocols,
             'id' => $element->attribute('ID'),
             'validUntil' => $element->dateTimeAttribute('validUntil'),
@@ -122,9 +122,9 @@ abstract readonly class AbstractRoleDescriptor
         ];
     }
 
-    protected function buildRole(\DOMDocument $document, string $localName): ElementBuilder
+    protected function buildRole(\DOMNode $parent, string $localName): ElementBuilder
     {
-        return (new ElementBuilder(XmlNamespace::Metadata->element($document, $localName)))
+        $builder = ElementBuilder::appendTo($parent, XmlNamespace::Metadata, $localName)
             ->attribute('ID', $this->id)
             ->attribute('validUntil', $this->validUntil)
             ->attribute('cacheDuration', $this->cacheDuration)
@@ -132,17 +132,18 @@ abstract readonly class AbstractRoleDescriptor
             ->attribute('errorURL', $this->errorUrl)
             ->otherAttributes($this->otherAttributes)
             ->wrap(XmlNamespace::Metadata, 'Extensions', ...$this->extensions)
-            ->append(...array_map(
-                static fn(KeyDescriptor $keyDescriptor): ?\DOMElement => [] === $keyDescriptor->certificates
-                    ? null
-                    : $keyDescriptor->toXml($document),
-                $this->keyDescriptors,
-            ))
-            ->append($this->organization?->toXml($document))
-            ->append(...array_map(
-                static fn(ContactPerson $person): \DOMElement => $person->toXml($document),
-                $this->contactPersons,
-            ))
         ;
+
+        foreach ($this->keyDescriptors as $keyDescriptor) {
+            $keyDescriptor->toXml($builder->node);
+        }
+
+        $this->organization?->toXml($builder->node);
+
+        foreach ($this->contactPersons as $person) {
+            $person->toXml($builder->node);
+        }
+
+        return $builder;
     }
 }

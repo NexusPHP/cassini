@@ -75,29 +75,15 @@ final readonly class AttributeAuthorityDescriptor extends AbstractRoleDescriptor
     public static function fromXml(Element $element): self
     {
         $role = self::readRole($element, 'AttributeAuthorityDescriptor');
-        $attributeServices = array_map(
-            Endpoint::fromXml(...),
-            $element->children(XmlNamespace::Metadata, 'AttributeService'),
-        );
-
-        if ([] === $attributeServices) {
-            throw new XmlException(\sprintf(
-                'Element <%s> must hold at least one <md:AttributeService>.',
-                $element->node->nodeName,
-            ));
-        }
 
         return new self(
-            $attributeServices,
+            array_map(Endpoint::fromXml(...), $element->requireChildren(XmlNamespace::Metadata, 'AttributeService')),
             ...$role,
             assertionIdRequestServices: array_map(
                 Endpoint::fromXml(...),
                 $element->children(XmlNamespace::Metadata, 'AssertionIDRequestService'),
             ),
-            nameIdFormats: array_map(
-                static fn(string $format): NameIdFormat|string => NameIdFormat::tryFrom($format) ?? $format,
-                $element->texts(XmlNamespace::Metadata, 'NameIDFormat'),
-            ),
+            nameIdFormats: $element->enumTexts(XmlNamespace::Metadata, 'NameIDFormat', NameIdFormat::class),
             attributeProfiles: $element->texts(XmlNamespace::Metadata, 'AttributeProfile'),
             attributes: array_map(
                 Attribute::fromXml(...),
@@ -107,27 +93,27 @@ final readonly class AttributeAuthorityDescriptor extends AbstractRoleDescriptor
     }
 
     #[\Override]
-    public function toXml(\DOMDocument $document): \DOMElement
+    public function toXml(\DOMNode $parent): \DOMElement
     {
-        return $this->buildRole($document, 'AttributeAuthorityDescriptor')
-            ->append(...array_map(
-                static fn(Endpoint $endpoint): \DOMElement => $endpoint->toXml($document, 'AttributeService'),
-                $this->attributeServices,
-            ))
-            ->append(...array_map(
-                static fn(Endpoint $endpoint): \DOMElement => $endpoint->toXml(
-                    $document,
-                    'AssertionIDRequestService',
-                ),
-                $this->assertionIdRequestServices,
-            ))
+        $builder = $this->buildRole($parent, 'AttributeAuthorityDescriptor');
+
+        foreach ($this->attributeServices as $endpoint) {
+            $endpoint->toXml($builder->node, 'AttributeService');
+        }
+
+        foreach ($this->assertionIdRequestServices as $endpoint) {
+            $endpoint->toXml($builder->node, 'AssertionIDRequestService');
+        }
+
+        $builder
             ->texts(XmlNamespace::Metadata, 'NameIDFormat', ...$this->nameIdFormats)
             ->texts(XmlNamespace::Metadata, 'AttributeProfile', ...$this->attributeProfiles)
-            ->append(...array_map(
-                static fn(Attribute $attribute): \DOMElement => $attribute->toXml($document),
-                $this->attributes,
-            ))
-            ->node
         ;
+
+        foreach ($this->attributes as $attribute) {
+            $attribute->toXml($builder->node);
+        }
+
+        return $builder->node;
     }
 }

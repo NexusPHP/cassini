@@ -48,13 +48,13 @@ final class EntityDescriptorTest extends TestCase
 {
     private const string ENTITY = <<<'XML'
         <md:EntityDescriptor xmlns:md="urn:oasis:names:tc:SAML:2.0:metadata"
-          xmlns:ns0="urn:example:attr"
+          xmlns:ns8cf3cb13="urn:example:attr"
           entityID="https://both.example.com"
           ID="_entity-1"
           validUntil="2027-01-01T00:00:00Z"
           cacheDuration="P1D"
-          ns0:Tier="gold">
-          <md:Extensions xmlns:ext="urn:example:ext">
+          ns8cf3cb13:Tier="gold">
+          <md:Extensions>
             <ext:Scope xmlns:ext="urn:example:ext">example.com</ext:Scope>
           </md:Extensions>
           <md:RoleDescriptor
@@ -102,20 +102,18 @@ final class EntityDescriptorTest extends TestCase
     private const string AFFILIATION = <<<'XML'
         <md:EntityDescriptor xmlns:md="urn:oasis:names:tc:SAML:2.0:metadata" entityID="https://owner.example.com">
           <md:AffiliationDescriptor
-            xmlns:ns0="urn:example:attr"
-            xmlns:ext="urn:example:ext"
-            xmlns:ds="http://www.w3.org/2000/09/xmldsig#"
+            xmlns:ns8cf3cb13="urn:example:attr"
             affiliationOwnerID="https://owner.example.com"
             ID="_affiliation-1"
             validUntil="2027-01-01T00:00:00Z"
             cacheDuration="P1D"
-            ns0:Tier="gold">
-            <md:Extensions xmlns:ext="urn:example:ext">
+            ns8cf3cb13:Tier="gold">
+            <md:Extensions>
               <ext:Scope xmlns:ext="urn:example:ext">example.com</ext:Scope>
             </md:Extensions>
             <md:AffiliateMember>https://first.example.com</md:AffiliateMember>
             <md:AffiliateMember>https://second.example.com</md:AffiliateMember>
-            <md:KeyDescriptor xmlns:ds="http://www.w3.org/2000/09/xmldsig#" use="signing">
+            <md:KeyDescriptor use="signing">
               <ds:KeyInfo xmlns:ds="http://www.w3.org/2000/09/xmldsig#">
                 <ds:X509Data>
                   <ds:X509Certificate>%s</ds:X509Certificate>
@@ -136,7 +134,7 @@ final class EntityDescriptorTest extends TestCase
           validUntil="2027-01-01T00:00:00Z"
           cacheDuration="PT1H"
           Name="https://federation.example.com">
-          <md:Extensions xmlns:ext="urn:example:ext">
+          <md:Extensions>
             <ext:Publisher xmlns:ext="urn:example:ext">https://federation.example.com</ext:Publisher>
           </md:Extensions>
           <md:EntityDescriptor entityID="https://first.example.com"/>
@@ -173,8 +171,8 @@ final class EntityDescriptorTest extends TestCase
         );
         self::assertSame(['{urn:example:attr}Tier' => 'gold'], $entity->otherAttributes);
         self::assertSame('example.com', $entity->extensions[0]->text());
-        self::assertCount(1, $entity->roleDescriptors);
-        self::assertSame('RoleDescriptor', $entity->roleDescriptors[0]->node->localName);
+        self::assertCount(1, $entity->otherRoleDescriptors);
+        self::assertSame('RoleDescriptor', $entity->otherRoleDescriptors[0]->node->localName);
         self::assertSame('https://both.example.com/authn-query', $entity->authnAuthorityDescriptors[0]->authnQueryServices[0]->location);
         self::assertSame('https://both.example.com/attribute-query', $entity->attributeAuthorityDescriptors[0]->attributeServices[0]->location);
         self::assertSame('https://both.example.com/authz-query', $entity->pdpDescriptors[0]->authzServices[0]->location);
@@ -195,14 +193,12 @@ final class EntityDescriptorTest extends TestCase
             'https://both.example.com',
             [new IdpSsoDescriptor([new Endpoint(Binding::HttpRedirect, 'https://both.example.com/sso')])],
             [new SpSsoDescriptor([new IndexedEndpoint(0, Binding::HttpPost, 'https://both.example.com/acs')])],
-            new Organization(['en' => 'Example'], ['en' => 'Example Inc.'], ['en' => 'https://example.com']),
-            [new ContactPerson(ContactType::Technical), new ContactPerson(ContactType::Support)],
-            '_entity-1',
-            new \DateTimeImmutable('2027-01-01T00:00:00Z'),
-            new \DateInterval('P1D'),
-            [$samples->element('<ext:Scope xmlns:ext="urn:example:ext">example.com</ext:Scope>')],
             [new AuthnAuthorityDescriptor([new Endpoint(Binding::Soap, 'https://both.example.com/authn-query')])],
-            [new AttributeAuthorityDescriptor([new Endpoint(Binding::Soap, 'https://both.example.com/attribute-query')])],
+            [
+                new AttributeAuthorityDescriptor([
+                    new Endpoint(Binding::Soap, 'https://both.example.com/attribute-query'),
+                ]),
+            ],
             [new PdpDescriptor([new Endpoint(Binding::Soap, 'https://both.example.com/authz-query')])],
             [
                 $samples->element(
@@ -210,10 +206,16 @@ final class EntityDescriptorTest extends TestCase
                 ),
             ],
             null,
+            new Organization(['en' => 'Example'], ['en' => 'Example Inc.'], ['en' => 'https://example.com']),
+            [new ContactPerson(ContactType::Technical), new ContactPerson(ContactType::Support)],
             [
                 new AdditionalMetadataLocation('https://example.com/more', 'urn:example:md'),
                 new AdditionalMetadataLocation('https://example.com/other', 'urn:example:other'),
             ],
+            '_entity-1',
+            new \DateTimeImmutable('2027-01-01T00:00:00Z'),
+            new \DateInterval('P1D'),
+            [$samples->element('<ext:Scope xmlns:ext="urn:example:ext">example.com</ext:Scope>')],
             ['{urn:example:attr}Tier' => 'gold'],
         );
 
@@ -251,7 +253,7 @@ final class EntityDescriptorTest extends TestCase
             affiliationDescriptor: new AffiliationDescriptor(
                 'https://owner.example.com',
                 ['https://first.example.com', 'https://second.example.com'],
-                [new KeyDescriptor([(new Keys())->rsaCertificate()], KeyUse::Signing), new KeyDescriptor([])],
+                [new KeyDescriptor([(new Keys())->rsaCertificate()], KeyUse::Signing)],
                 '_affiliation-1',
                 new \DateTimeImmutable('2027-01-01T00:00:00Z'),
                 new \DateInterval('P1D'),
@@ -287,16 +289,22 @@ final class EntityDescriptorTest extends TestCase
         self::assertSame([], $affiliation->otherAttributes);
     }
 
-    public function testAffiliationKeepsNoKeyWithoutACertificate(): void
+    public function testAffiliationKeepsAKeyWithoutACertificate(): void
     {
-        $affiliation = AffiliationDescriptor::fromXml((new Samples())->element(<<<'XML'
+        $samples = new Samples();
+        $affiliation = AffiliationDescriptor::fromXml($samples->element(<<<'XML'
             <md:AffiliationDescriptor affiliationOwnerID="urn:owner">
               <md:AffiliateMember>urn:member</md:AffiliateMember>
               <md:KeyDescriptor><ds:KeyInfo><ds:KeyName>name</ds:KeyName></ds:KeyInfo></md:KeyDescriptor>
             </md:AffiliationDescriptor>
             XML));
 
-        self::assertSame([], $affiliation->keyDescriptors);
+        self::assertCount(1, $affiliation->keyDescriptors);
+        self::assertSame([], $affiliation->keyDescriptors[0]->certificates);
+        self::assertStringContainsString(
+            '<ds:KeyName>name</ds:KeyName>',
+            $samples->serialize($affiliation->toXml(new \DOMDocument())),
+        );
     }
 
     #[DataProvider('provideAffiliationRejectsCases')]
@@ -368,7 +376,7 @@ final class EntityDescriptorTest extends TestCase
         self::assertSame([], $read->authnAuthorityDescriptors);
         self::assertSame([], $read->attributeAuthorityDescriptors);
         self::assertSame([], $read->pdpDescriptors);
-        self::assertSame([], $read->roleDescriptors);
+        self::assertSame([], $read->otherRoleDescriptors);
         self::assertNull($read->affiliationDescriptor);
         self::assertSame([], $read->additionalMetadataLocations);
         self::assertSame([], $read->otherAttributes);
@@ -385,7 +393,7 @@ final class EntityDescriptorTest extends TestCase
 
         self::assertSame('https://sp.example.com', $entity->entityId);
         self::assertSame([], $entity->extensions);
-        self::assertSame([], $entity->roleDescriptors);
+        self::assertSame([], $entity->otherRoleDescriptors);
     }
 
     #[DataProvider('provideEntityRejectsCases')]
@@ -617,5 +625,15 @@ final class EntityDescriptorTest extends TestCase
         $this->expectExceptionMessage('Expected a <md:EntitiesDescriptor> element, got <md:EntityDescriptor>.');
 
         EntitiesDescriptor::fromXml((new Samples())->element('<md:EntityDescriptor entityID="e"/>'));
+    }
+
+    public function testEntitiesRejectsRepeatedExtensions(): void
+    {
+        $this->expectException(XmlException::class);
+        $this->expectExceptionMessage('Element <md:EntitiesDescriptor> has more than one <md:Extensions> child.');
+
+        EntitiesDescriptor::fromXml((new Samples())->element(
+            '<md:EntitiesDescriptor><md:Extensions/><md:Extensions/></md:EntitiesDescriptor>',
+        ));
     }
 }

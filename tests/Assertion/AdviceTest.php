@@ -14,8 +14,6 @@ declare(strict_types=1);
 namespace Nexus\Cassini\Tests\Assertion;
 
 use Nexus\Cassini\Assertion\Advice;
-use Nexus\Cassini\Assertion\Assertion;
-use Nexus\Cassini\Assertion\NameId;
 use Nexus\Cassini\Exception\XmlException;
 use Nexus\Cassini\Tests\Fixtures\Samples;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -35,8 +33,9 @@ final class AdviceTest extends TestCase
           <saml:AssertionURIRef>https://idp.example.com/assertions/3</saml:AssertionURIRef>
           <saml:Assertion ID="_advice-1" Version="2.0" IssueInstant="2026-09-15T11:00:00Z">
             <saml:Issuer>https://idp.example.com</saml:Issuer>
+            <ds:Signature xmlns:ds="http://www.w3.org/2000/09/xmldsig#"/>
           </saml:Assertion>
-          <saml:EncryptedAssertion xmlns:xenc="http://www.w3.org/2001/04/xmlenc#">
+          <saml:EncryptedAssertion>
             <xenc:EncryptedData xmlns:xenc="http://www.w3.org/2001/04/xmlenc#"/>
           </saml:EncryptedAssertion>
           <ext:Hint xmlns:ext="urn:example:ext">fast</ext:Hint>
@@ -56,7 +55,8 @@ final class AdviceTest extends TestCase
             ['https://idp.example.com/assertions/2', 'https://idp.example.com/assertions/3'],
             $advice->assertionUriRefs,
         );
-        self::assertSame('_advice-1', $advice->assertions[0]->id);
+        self::assertCount(1, $advice->assertions);
+        self::assertSame('_advice-1', $advice->assertions[0]->attribute('ID'));
         self::assertCount(1, $advice->encryptedAssertions);
         self::assertCount(2, $advice->others);
         self::assertSame('cheap', $advice->others[1]->text());
@@ -69,11 +69,12 @@ final class AdviceTest extends TestCase
             ['_earlier-1'],
             ['https://idp.example.com/assertions/2', 'https://idp.example.com/assertions/3'],
             [
-                new Assertion(
-                    '_advice-1',
-                    new \DateTimeImmutable('2026-09-15T11:00:00Z'),
-                    new NameId('https://idp.example.com'),
-                ),
+                $samples->element($samples->compact(<<<'XML'
+                    <saml:Assertion ID="_advice-1" Version="2.0" IssueInstant="2026-09-15T11:00:00Z">
+                      <saml:Issuer>https://idp.example.com</saml:Issuer>
+                      <ds:Signature xmlns:ds="http://www.w3.org/2000/09/xmldsig#"/>
+                    </saml:Assertion>
+                    XML)),
             ],
             [
                 $samples->element(
@@ -135,10 +136,14 @@ final class AdviceTest extends TestCase
             '<saml:Advice><saml:AssertionURIRef> </saml:AssertionURIRef></saml:Advice>',
             'Element <saml:AssertionURIRef> must not be empty.',
         ];
+    }
 
-        yield 'invalid assertion' => [
-            '<saml:Advice><saml:Assertion/></saml:Advice>',
-            'Element <saml:Assertion> is missing the required "Version" attribute.',
-        ];
+    public function testAnAssertionThatCannotBeReadIsStillCarried(): void
+    {
+        $advice = Advice::fromXml((new Samples())->element(
+            '<saml:Advice><saml:Assertion><saml:Subject><saml:EncryptedID/></saml:Subject></saml:Assertion></saml:Advice>',
+        ));
+
+        self::assertCount(1, $advice->assertions);
     }
 }

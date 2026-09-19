@@ -42,9 +42,9 @@ final readonly class ProxyRestriction
         return new self($element->integerAttribute('Count'), $element->texts(XmlNamespace::Assertion, 'Audience'));
     }
 
-    public function toXml(\DOMDocument $document): \DOMElement
+    public function toXml(\DOMNode $parent): \DOMElement
     {
-        return (new ElementBuilder(XmlNamespace::Assertion->element($document, 'ProxyRestriction')))
+        return ElementBuilder::appendTo($parent, XmlNamespace::Assertion, 'ProxyRestriction')
             ->attribute('Count', $this->count)
             ->texts(XmlNamespace::Assertion, 'Audience', ...$this->audiences)
             ->node

@@ -14,12 +14,37 @@ declare(strict_types=1);
 namespace Nexus\Cassini\Xml;
 
 /**
- * Fluent writer of attributes and children onto a `\DOMElement`.
+ * Fluent writer of attributes and children onto a `\DOMElement` that is already attached to its parent.
  */
 final readonly class ElementBuilder
 {
+    private const string OTHER_ATTRIBUTE_PATTERN = <<<'REGEX'
+        /\A
+        \{ (?<namespace> [^{}\s]+ ) \}
+        (?<localName> [A-Za-z_][A-Za-z0-9._-]* )
+        \z/x
+        REGEX;
+
     public function __construct(public \DOMElement $node)
     {
+    }
+
+    /**
+     * Creates the element as the last child of the parent.
+     */
+    public static function appendTo(
+        \DOMNode $parent,
+        XmlNamespace $namespace,
+        string $localName,
+        string $text = '',
+    ): self {
+        $document = $parent instanceof \DOMDocument ? $parent : $parent->ownerDocument;
+        \assert(null !== $document);
+
+        $node = $namespace->element($document, $localName, $text);
+        $parent->appendChild($node);
+
+        return new self($node);
     }
 
     /**
@@ -44,27 +69,24 @@ final readonly class ElementBuilder
         return $this;
     }
 
-    public function append(?\DOMElement ...$children): self
+    public function text(XmlNamespace $namespace, string $localName, null|\BackedEnum|string $value): self
     {
-        foreach ($children as $child) {
-            if (null !== $child) {
-                $this->node->appendChild($child);
-            }
+        if (null !== $value) {
+            self::appendTo(
+                $this->node,
+                $namespace,
+                $localName,
+                $value instanceof \BackedEnum ? (string) $value->value : $value,
+            );
         }
 
         return $this;
     }
 
-    public function texts(XmlNamespace $namespace, string $localName, null|\BackedEnum|string ...$values): self
+    public function texts(XmlNamespace $namespace, string $localName, \BackedEnum|string ...$values): self
     {
-        $document = $this->node->ownerDocument;
-        \assert(null !== $document);
-
         foreach ($values as $value) {
-            if (null !== $value) {
-                $text = $value instanceof \BackedEnum ? (string) $value->value : $value;
-                $this->node->appendChild($namespace->element($document, $localName, $text));
-            }
+            $this->text($namespace, $localName, $value);
         }
 
         return $this;
@@ -75,37 +97,11 @@ final readonly class ElementBuilder
      */
     public function localizedTexts(XmlNamespace $namespace, string $localName, array $texts): self
     {
-        $document = $this->node->ownerDocument;
-        \assert(null !== $document);
-
         foreach ($texts as $language => $text) {
-            $element = $namespace->element($document, $localName, $text);
-            $element->setAttributeNS(XmlNamespace::Xml->value, XmlNamespace::Xml->qualify('lang'), (string) $language);
-            $this->node->appendChild($element);
-        }
-
-        return $this;
-    }
-
-    /**
-     * Sets attributes of other namespaces, skipping a key that is not in the `{namespace}localName` form.
-     *
-     * @param array<string, string> $attributes
-     */
-    public function otherAttributes(array $attributes): self
-    {
-        $index = 0;
-
-        foreach ($attributes as $name => $value) {
-            if (preg_match('/\A\{(?<namespace>[^}]+)\}(?<localName>[^{}]+)\z/', $name, $matches) !== 1) {
-                continue;
-            }
-
-            $prefix = $this->node->lookupPrefix($matches['namespace']) ?? \sprintf('ns%d', $index++);
-            $this->node->setAttributeNS(
-                $matches['namespace'],
-                \sprintf('%s:%s', $prefix, $matches['localName']),
-                $value,
+            self::appendTo($this->node, $namespace, $localName, $text)->node->setAttributeNS(
+                XmlNamespace::Xml->value,
+                XmlNamespace::Xml->qualify('lang'),
+                (string) $language,
             );
         }
 
@@ -113,61 +109,94 @@ final readonly class ElementBuilder
     }
 
     /**
-     * Appends a deep copy of each element, declaring the prefixes that `xsi:type` values inside it rely on.
+     * Sets attributes of other namespaces, skipping a key that is not a `{namespace}localName` of such a namespace.
+     *
+     * @param array<string, string> $attributes
      */
-    public function import(?Element ...$elements): self
+    public function otherAttributes(array $attributes): self
     {
-        $document = $this->node->ownerDocument;
-        \assert(null !== $document);
-
-        foreach ($elements as $element) {
-            if (null === $element) {
+        foreach ($attributes as $name => $value) {
+            if (preg_match(self::OTHER_ATTRIBUTE_PATTERN, $name, $matches) !== 1) {
                 continue;
             }
 
-            $imported = $document->importNode($element->node, true);
-            \assert($imported instanceof \DOMElement);
+            $namespace = $matches['namespace'];
 
-            foreach ([$element->node, ...$element->node->getElementsByTagName('*')] as $typed) {
-                $prefix = strstr($typed->getAttributeNS(XmlNamespace::SchemaInstance->value, 'type'), ':', true);
-
-                if (false === $prefix) {
-                    continue;
-                }
-
-                $namespace = $typed->lookupNamespaceURI($prefix);
-
-                if (null !== $namespace) {
-                    $imported->setAttributeNS(
-                        XmlNamespace::Xmlns->value,
-                        XmlNamespace::Xmlns->qualify($prefix),
-                        $namespace,
-                    );
-                }
+            if (
+                $namespace === $this->node->namespaceURI
+                || \in_array($namespace, Element::RESERVED_ATTRIBUTE_NAMESPACES, true)
+            ) {
+                continue;
             }
 
-            $this->node->appendChild($imported);
+            $prefix = $this->node->lookupPrefix($namespace) ?? \sprintf('ns%s', hash('crc32b', $namespace));
+            $this->node->setAttributeNS($namespace, \sprintf('%s:%s', $prefix, $matches['localName']), $value);
         }
 
         return $this;
     }
 
     /**
-     * Appends the elements inside one wrapper element such as `<md:Extensions>`, or nothing when there are none.
+     * Appends a copy of the element, declaring the prefix that an `xsi:type` value inside it relies on.
+     */
+    public function import(?Element $element): self
+    {
+        if (null !== $element) {
+            $this->copyInto($this->node, $element->node);
+        }
+
+        return $this;
+    }
+
+    public function importAll(Element ...$elements): self
+    {
+        foreach ($elements as $element) {
+            $this->import($element);
+        }
+
+        return $this;
+    }
+
+    /**
+     * Appends copies of the elements inside one wrapper element such as `<md:Extensions>`, or nothing
+     * when there are none.
      */
     public function wrap(XmlNamespace $namespace, string $localName, Element ...$elements): self
     {
-        if ([] === $elements) {
-            return $this;
+        if ([] !== $elements) {
+            self::appendTo($this->node, $namespace, $localName)->importAll(...$elements);
         }
 
-        $document = $this->node->ownerDocument;
+        return $this;
+    }
+
+    private function copyInto(\DOMElement $parent, \DOMNode $source): void
+    {
+        $document = $parent->ownerDocument;
         \assert(null !== $document);
 
-        $wrapper = (new self($namespace->element($document, $localName)))->import(...$elements);
-        $this->node->appendChild($wrapper->node);
+        // libxml corrupts a prefix that means two namespaces when it adopts a deep subtree, so copy node by node.
+        $copy = $parent->appendChild($document->importNode($source, false));
 
-        return $this;
+        if (! $source instanceof \DOMElement || ! $copy instanceof \DOMElement) {
+            return;
+        }
+
+        $type = $source->getAttributeNS(XmlNamespace::SchemaInstance->value, 'type');
+        $prefix = strstr($type, ':', true);
+        $namespace = '' === $type ? null : $source->lookupNamespaceURI(false === $prefix ? null : $prefix);
+
+        if (null !== $namespace && $copy->lookupNamespaceURI(false === $prefix ? null : $prefix) !== $namespace) {
+            $copy->setAttributeNS(
+                XmlNamespace::Xmlns->value,
+                false === $prefix ? 'xmlns' : XmlNamespace::Xmlns->qualify($prefix),
+                $namespace,
+            );
+        }
+
+        foreach ($source->childNodes as $child) {
+            $this->copyInto($copy, $child);
+        }
     }
 
     private function formatDuration(\DateInterval $value): string

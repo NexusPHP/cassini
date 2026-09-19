@@ -70,9 +70,9 @@ final readonly class RequestedAuthnContext
         );
     }
 
-    public function toXml(\DOMDocument $document): \DOMElement
+    public function toXml(\DOMNode $parent): \DOMElement
     {
-        return (new ElementBuilder(XmlNamespace::Protocol->element($document, 'RequestedAuthnContext')))
+        return ElementBuilder::appendTo($parent, XmlNamespace::Protocol, 'RequestedAuthnContext')
             ->attribute('Comparison', $this->comparison)
             ->texts(XmlNamespace::Assertion, 'AuthnContextClassRef', ...$this->classRefs)
             ->texts(XmlNamespace::Assertion, 'AuthnContextDeclRef', ...$this->declRefs)

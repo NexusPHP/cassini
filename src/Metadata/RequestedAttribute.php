@@ -40,21 +40,10 @@ final readonly class RequestedAttribute
         return new self(Attribute::fromXml($element), $element->booleanAttribute('isRequired'));
     }
 
-    public function toXml(\DOMDocument $document): \DOMElement
+    public function toXml(\DOMNode $parent): \DOMElement
     {
-        $builder = (new ElementBuilder(XmlNamespace::Metadata->element($document, 'RequestedAttribute')))
-            ->attribute('Name', $this->attribute->name)
-            ->attribute('NameFormat', $this->attribute->nameFormat)
-            ->attribute('FriendlyName', $this->attribute->friendlyName)
-            ->otherAttributes($this->attribute->otherAttributes)
-            ->attribute('isRequired', $this->isRequired)
-        ;
+        $requested = $this->attribute->toXml($parent, XmlNamespace::Metadata, 'RequestedAttribute');
 
-        foreach (iterator_to_array($this->attribute->toXml($document)->childNodes) as $value) {
-            \assert($value instanceof \DOMElement);
-            $builder->append($value);
-        }
-
-        return $builder->node;
+        return (new ElementBuilder($requested))->attribute('isRequired', $this->isRequired)->node;
     }
 }

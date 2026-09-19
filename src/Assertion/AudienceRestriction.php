@@ -37,18 +37,12 @@ final readonly class AudienceRestriction
      */
     public static function fromXml(Element $element): self
     {
-        $audiences = $element->texts(XmlNamespace::Assertion, 'Audience');
-
-        if ([] === $audiences) {
-            throw new XmlException(\sprintf('Element <%s> must name at least one audience.', $element->node->nodeName));
-        }
-
-        return new self($audiences);
+        return new self($element->requireTexts(XmlNamespace::Assertion, 'Audience'));
     }
 
-    public function toXml(\DOMDocument $document): \DOMElement
+    public function toXml(\DOMNode $parent): \DOMElement
     {
-        return (new ElementBuilder(XmlNamespace::Assertion->element($document, 'AudienceRestriction')))
+        return ElementBuilder::appendTo($parent, XmlNamespace::Assertion, 'AudienceRestriction')
             ->texts(XmlNamespace::Assertion, 'Audience', ...$this->audiences)
             ->node
         ;

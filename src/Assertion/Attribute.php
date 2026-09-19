@@ -51,6 +51,13 @@ final readonly class Attribute
                     $nil = $value->node->getAttributeNS(XmlNamespace::SchemaInstance->value, 'nil');
 
                     if (\in_array($nil, ['true', '1'], true)) {
+                        if ('' !== $value->node->textContent || null !== $value->node->firstElementChild) {
+                            throw new XmlException(\sprintf(
+                                'Element <%s> is nil and must be empty.',
+                                $value->node->nodeName,
+                            ));
+                        }
+
                         return null;
                     }
 
@@ -64,9 +71,12 @@ final readonly class Attribute
         );
     }
 
-    public function toXml(\DOMDocument $document): \DOMElement
-    {
-        $builder = (new ElementBuilder(XmlNamespace::Assertion->element($document, 'Attribute')))
+    public function toXml(
+        \DOMNode $parent,
+        XmlNamespace $namespace = XmlNamespace::Assertion,
+        string $localName = 'Attribute',
+    ): \DOMElement {
+        $builder = ElementBuilder::appendTo($parent, $namespace, $localName)
             ->attribute('Name', $this->name)
             ->attribute('NameFormat', $this->nameFormat)
             ->attribute('FriendlyName', $this->friendlyName)
@@ -80,17 +90,15 @@ final readonly class Attribute
                 continue;
             }
 
-            $text = XmlNamespace::Assertion->element($document, 'AttributeValue', $value ?? '');
+            $text = ElementBuilder::appendTo($builder->node, XmlNamespace::Assertion, 'AttributeValue', $value ?? '');
 
             if (null === $value) {
-                $text->setAttributeNS(
+                $text->node->setAttributeNS(
                     XmlNamespace::SchemaInstance->value,
                     XmlNamespace::SchemaInstance->qualify('nil'),
                     'true',
                 );
             }
-
-            $builder->append($text);
         }
 
         return $builder->node;

@@ -26,11 +26,11 @@ use Nexus\Cassini\Xml\XmlNamespace;
 final readonly class Advice
 {
     /**
-     * @param list<string>    $assertionIdRefs
-     * @param list<string>    $assertionUriRefs
-     * @param list<Assertion> $assertions
-     * @param list<Element>   $encryptedAssertions
-     * @param list<Element>   $others
+     * @param list<string>  $assertionIdRefs
+     * @param list<string>  $assertionUriRefs
+     * @param list<Element> $assertions          `<saml:Assertion>` elements, which keep their signatures
+     * @param list<Element> $encryptedAssertions
+     * @param list<Element> $others
      */
     public function __construct(
         public array $assertionIdRefs = [],
@@ -49,7 +49,7 @@ final readonly class Advice
         return new self(
             $element->texts(XmlNamespace::Assertion, 'AssertionIDRef'),
             $element->texts(XmlNamespace::Assertion, 'AssertionURIRef'),
-            array_map(Assertion::fromXml(...), $element->children(XmlNamespace::Assertion, 'Assertion')),
+            $element->children(XmlNamespace::Assertion, 'Assertion'),
             $element->children(XmlNamespace::Assertion, 'EncryptedAssertion'),
             array_values(array_filter(
                 $element->childElements(),
@@ -58,17 +58,14 @@ final readonly class Advice
         );
     }
 
-    public function toXml(\DOMDocument $document): \DOMElement
+    public function toXml(\DOMNode $parent): \DOMElement
     {
-        return (new ElementBuilder(XmlNamespace::Assertion->element($document, 'Advice')))
+        return ElementBuilder::appendTo($parent, XmlNamespace::Assertion, 'Advice')
             ->texts(XmlNamespace::Assertion, 'AssertionIDRef', ...$this->assertionIdRefs)
             ->texts(XmlNamespace::Assertion, 'AssertionURIRef', ...$this->assertionUriRefs)
-            ->append(...array_map(
-                static fn(Assertion $assertion): \DOMElement => $assertion->toXml($document),
-                $this->assertions,
-            ))
-            ->import(...$this->encryptedAssertions)
-            ->import(...$this->others)
+            ->importAll(...$this->assertions)
+            ->importAll(...$this->encryptedAssertions)
+            ->importAll(...$this->others)
             ->node
         ;
     }

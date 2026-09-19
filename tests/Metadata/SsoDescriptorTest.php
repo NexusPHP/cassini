@@ -48,18 +48,18 @@ final class SsoDescriptorTest extends TestCase
 {
     private const string IDP = <<<'XML'
         <md:IDPSSODescriptor xmlns:md="urn:oasis:names:tc:SAML:2.0:metadata"
-          xmlns:ns0="urn:example:attr"
+          xmlns:ns8cf3cb13="urn:example:attr"
           ID="_idp-role"
           validUntil="2027-01-01T00:00:00Z"
           cacheDuration="PT6H"
           protocolSupportEnumeration="urn:oasis:names:tc:SAML:2.0:protocol urn:oasis:names:tc:SAML:1.1:protocol"
           errorURL="https://idp.example.com/error"
-          ns0:Tier="gold"
+          ns8cf3cb13:Tier="gold"
           WantAuthnRequestsSigned="true">
-          <md:Extensions xmlns:ext="urn:example:ext">
+          <md:Extensions>
             <ext:Hint xmlns:ext="urn:example:ext">fast</ext:Hint>
           </md:Extensions>
-          <md:KeyDescriptor xmlns:ds="http://www.w3.org/2000/09/xmldsig#" use="signing">
+          <md:KeyDescriptor use="signing">
             <ds:KeyInfo xmlns:ds="http://www.w3.org/2000/09/xmldsig#">
               <ds:X509Data>
                 <ds:X509Certificate>%1$s</ds:X509Certificate>
@@ -107,14 +107,14 @@ final class SsoDescriptorTest extends TestCase
           protocolSupportEnumeration="urn:oasis:names:tc:SAML:2.0:protocol"
           AuthnRequestsSigned="true"
           WantAssertionsSigned="false">
-          <md:KeyDescriptor xmlns:ds="http://www.w3.org/2000/09/xmldsig#">
+          <md:KeyDescriptor>
             <ds:KeyInfo xmlns:ds="http://www.w3.org/2000/09/xmldsig#">
               <ds:X509Data>
                 <ds:X509Certificate>%1$s</ds:X509Certificate>
               </ds:X509Data>
             </ds:KeyInfo>
           </md:KeyDescriptor>
-          <md:KeyDescriptor xmlns:ds="http://www.w3.org/2000/09/xmldsig#" use="encryption">
+          <md:KeyDescriptor use="encryption">
             <ds:KeyInfo xmlns:ds="http://www.w3.org/2000/09/xmldsig#">
               <ds:X509Data>
                 <ds:X509Certificate>%2$s</ds:X509Certificate>
@@ -183,15 +183,15 @@ final class SsoDescriptorTest extends TestCase
                 new Endpoint(Binding::HttpPost, 'https://idp.example.com/sso'),
             ],
             [new KeyDescriptor([(new Keys())->rsaCertificate()], KeyUse::Signing)],
-            [new Endpoint(Binding::HttpRedirect, 'https://idp.example.com/slo')],
             [new IndexedEndpoint(0, Binding::Soap, 'https://idp.example.com/artifact')],
+            [new Endpoint(Binding::HttpRedirect, 'https://idp.example.com/slo')],
+            [new Endpoint(Binding::Soap, 'https://idp.example.com/manage')],
             [NameIdFormat::Persistent, 'urn:example:nameid-format:custom'],
             ['urn:oasis:names:tc:SAML:2.0:protocol', 'urn:oasis:names:tc:SAML:1.1:protocol'],
             '_idp-role',
             new \DateTimeImmutable('2027-01-01T00:00:00Z'),
             new \DateInterval('PT6H'),
             'https://idp.example.com/error',
-            [new Endpoint(Binding::Soap, 'https://idp.example.com/manage')],
             [(new Samples())->element('<ext:Hint xmlns:ext="urn:example:ext">fast</ext:Hint>')],
             new Organization(['en' => 'Example'], ['en' => 'Example IdP'], ['en' => 'https://idp.example.com']),
             [new ContactPerson(ContactType::Support, emailAddresses: ['mailto:support@idp.example.com'])],
@@ -239,9 +239,9 @@ final class SsoDescriptorTest extends TestCase
                 new KeyDescriptor([(new Keys())->rsaCertificate()]),
                 new KeyDescriptor([(new Keys())->ec256Certificate()], KeyUse::Encryption),
             ],
-            [new Endpoint(Binding::HttpRedirect, 'https://sp.example.com/slo')],
             [new IndexedEndpoint(0, Binding::Soap, 'https://sp.example.com/artifact')],
-            [NameIdFormat::Transient],
+            [new Endpoint(Binding::HttpRedirect, 'https://sp.example.com/slo')],
+            nameIdFormats: [NameIdFormat::Transient],
             authnRequestsSigned: true,
             wantAssertionsSigned: false,
             attributeConsumingServices: [
@@ -357,7 +357,7 @@ final class SsoDescriptorTest extends TestCase
         self::assertNull($sp->assertionConsumerService(1));
     }
 
-    public function testKeyDescriptorsWithoutAUsableCertificateAreDropped(): void
+    public function testKeyDescriptorsWithoutAUsableCertificateGiveNoTrustedKey(): void
     {
         $samples = new Samples();
         $idp = IdpSsoDescriptor::fromXml($samples->element(\sprintf(
@@ -376,27 +376,20 @@ final class SsoDescriptorTest extends TestCase
             (new Keys())->rsaCertificate()->toBase64(),
         )));
 
-        self::assertCount(1, $idp->keyDescriptors);
+        self::assertCount(3, $idp->keyDescriptors);
+        self::assertSame([], $idp->keyDescriptors[0]->certificates);
+        self::assertSame([], $idp->keyDescriptors[2]->certificates);
         self::assertSame(
-            (new Keys())->rsaCertificate()->fingerprint(),
-            $idp->keyDescriptors[0]->certificates[0]->fingerprint(),
+            [(new Keys())->rsaCertificate()->fingerprint()],
+            array_map(
+                static fn(Certificate $certificate): string => $certificate->fingerprint(),
+                $idp->certificates(KeyUse::Signing),
+            ),
         );
-    }
-
-    public function testKeyDescriptorsWithoutACertificateAreNotWritten(): void
-    {
-        $samples = new Samples();
-        $idp = new IdpSsoDescriptor(
-            [new Endpoint('urn:example:binding', 'https://idp.example.com/sso')],
-            [new KeyDescriptor([], KeyUse::Signing)],
+        self::assertStringContainsString(
+            '<ds:KeyName>name only</ds:KeyName>',
+            $samples->serialize($idp->toXml(new \DOMDocument())),
         );
-
-        self::assertSame($samples->compact(<<<'XML'
-            <md:IDPSSODescriptor xmlns:md="urn:oasis:names:tc:SAML:2.0:metadata"
-              protocolSupportEnumeration="urn:oasis:names:tc:SAML:2.0:protocol">
-              <md:SingleSignOnService Binding="urn:example:binding" Location="https://idp.example.com/sso"/>
-            </md:IDPSSODescriptor>
-            XML), $samples->serialize($idp->toXml(new \DOMDocument())));
     }
 
     public function testMinimalIdpRoundTrips(): void

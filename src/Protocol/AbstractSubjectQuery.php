@@ -63,8 +63,11 @@ abstract readonly class AbstractSubjectQuery extends AbstractMessage
         ];
     }
 
-    protected function buildQueryHeader(\DOMDocument $document, string $localName): ElementBuilder
+    protected function buildQueryHeader(\DOMNode $parent, string $localName): ElementBuilder
     {
-        return $this->buildHeader($document, $localName)->append($this->subject->toXml($document));
+        $builder = $this->buildHeader($parent, $localName);
+        $this->subject->toXml($builder->node);
+
+        return $builder;
     }
 }

@@ -46,23 +46,16 @@ final readonly class AssertionIdRequest extends AbstractMessage
      */
     public static function fromXml(Element $element): self
     {
-        $header = self::readHeader($element, 'AssertionIDRequest');
-        $assertionIdRefs = $element->texts(XmlNamespace::Assertion, 'AssertionIDRef');
-
-        if ([] === $assertionIdRefs) {
-            throw new XmlException(\sprintf(
-                'Element <%s> must hold at least one <saml:AssertionIDRef>.',
-                $element->node->nodeName,
-            ));
-        }
-
-        return new self(...$header, assertionIdRefs: $assertionIdRefs);
+        return new self(
+            ...self::readHeader($element, 'AssertionIDRequest'),
+            assertionIdRefs: $element->requireTexts(XmlNamespace::Assertion, 'AssertionIDRef'),
+        );
     }
 
     #[\Override]
-    public function toXml(\DOMDocument $document): \DOMElement
+    public function toXml(\DOMNode $parent): \DOMElement
     {
-        return $this->buildHeader($document, 'AssertionIDRequest')
+        return $this->buildHeader($parent, 'AssertionIDRequest')
             ->texts(XmlNamespace::Assertion, 'AssertionIDRef', ...$this->assertionIdRefs)
             ->node
         ;

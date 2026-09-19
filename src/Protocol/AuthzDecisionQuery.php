@@ -53,12 +53,8 @@ final readonly class AuthzDecisionQuery extends AbstractSubjectQuery
     public static function fromXml(Element $element): self
     {
         $header = self::readQueryHeader($element, 'AuthzDecisionQuery');
-        $actions = array_map(Action::fromXml(...), $element->children(XmlNamespace::Assertion, 'Action'));
+        $actions = array_map(Action::fromXml(...), $element->requireChildren(XmlNamespace::Assertion, 'Action'));
         $evidence = $element->singleChild(XmlNamespace::Assertion, 'Evidence');
-
-        if ([] === $actions) {
-            throw new XmlException(\sprintf('Element <%s> must name at least one action.', $element->node->nodeName));
-        }
 
         return new self(
             ...$header,
@@ -69,16 +65,16 @@ final readonly class AuthzDecisionQuery extends AbstractSubjectQuery
     }
 
     #[\Override]
-    public function toXml(\DOMDocument $document): \DOMElement
+    public function toXml(\DOMNode $parent): \DOMElement
     {
-        return $this->buildQueryHeader($document, 'AuthzDecisionQuery')
-            ->attribute('Resource', $this->resource)
-            ->append(...array_map(
-                static fn(Action $action): \DOMElement => $action->toXml($document),
-                $this->actions,
-            ))
-            ->append($this->evidence?->toXml($document))
-            ->node
-        ;
+        $query = $this->buildQueryHeader($parent, 'AuthzDecisionQuery')->attribute('Resource', $this->resource)->node;
+
+        foreach ($this->actions as $action) {
+            $action->toXml($query);
+        }
+
+        $this->evidence?->toXml($query);
+
+        return $query;
     }
 }

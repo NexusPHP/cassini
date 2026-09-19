@@ -28,11 +28,11 @@ final readonly class SpSsoDescriptor extends AbstractSsoDescriptor
     /**
      * @param non-empty-list<IndexedEndpoint> $assertionConsumerServices
      * @param list<KeyDescriptor>             $keyDescriptors
-     * @param list<Endpoint>                  $singleLogoutServices
      * @param list<IndexedEndpoint>           $artifactResolutionServices
+     * @param list<Endpoint>                  $singleLogoutServices
+     * @param list<Endpoint>                  $manageNameIdServices
      * @param list<NameIdFormat|string>       $nameIdFormats
      * @param non-empty-list<string>          $protocolSupportEnumeration
-     * @param list<Endpoint>                  $manageNameIdServices
      * @param list<Element>                   $extensions                 Children of `<md:Extensions>`
      * @param list<ContactPerson>             $contactPersons
      * @param array<string, string>           $otherAttributes            Values keyed by `{namespace}localName`
@@ -41,15 +41,15 @@ final readonly class SpSsoDescriptor extends AbstractSsoDescriptor
     public function __construct(
         public array $assertionConsumerServices,
         array $keyDescriptors = [],
-        array $singleLogoutServices = [],
         array $artifactResolutionServices = [],
+        array $singleLogoutServices = [],
+        array $manageNameIdServices = [],
         array $nameIdFormats = [],
         array $protocolSupportEnumeration = [XmlNamespace::Protocol->value],
         ?string $id = null,
         ?\DateTimeImmutable $validUntil = null,
         ?\DateInterval $cacheDuration = null,
         ?string $errorUrl = null,
-        array $manageNameIdServices = [],
         array $extensions = [],
         ?Organization $organization = null,
         array $contactPersons = [],
@@ -60,15 +60,15 @@ final readonly class SpSsoDescriptor extends AbstractSsoDescriptor
     ) {
         parent::__construct(
             $keyDescriptors,
-            $singleLogoutServices,
             $artifactResolutionServices,
+            $singleLogoutServices,
+            $manageNameIdServices,
             $nameIdFormats,
             $protocolSupportEnumeration,
             $id,
             $validUntil,
             $cacheDuration,
             $errorUrl,
-            $manageNameIdServices,
             $extensions,
             $organization,
             $contactPersons,
@@ -82,20 +82,12 @@ final readonly class SpSsoDescriptor extends AbstractSsoDescriptor
     public static function fromXml(Element $element): self
     {
         $role = self::readSsoRole($element, 'SPSSODescriptor');
-        $assertionConsumerServices = array_map(
-            IndexedEndpoint::fromXml(...),
-            $element->children(XmlNamespace::Metadata, 'AssertionConsumerService'),
-        );
-
-        if ([] === $assertionConsumerServices) {
-            throw new XmlException(\sprintf(
-                'Element <%s> must hold at least one <md:AssertionConsumerService>.',
-                $element->node->nodeName,
-            ));
-        }
 
         return new self(
-            $assertionConsumerServices,
+            array_map(
+                IndexedEndpoint::fromXml(...),
+                $element->requireChildren(XmlNamespace::Metadata, 'AssertionConsumerService'),
+            ),
             ...$role,
             authnRequestsSigned: $element->booleanAttribute('AuthnRequestsSigned'),
             wantAssertionsSigned: $element->booleanAttribute('WantAssertionsSigned'),
@@ -139,23 +131,22 @@ final readonly class SpSsoDescriptor extends AbstractSsoDescriptor
     }
 
     #[\Override]
-    public function toXml(\DOMDocument $document): \DOMElement
+    public function toXml(\DOMNode $parent): \DOMElement
     {
-        return $this->buildSsoRole($document, 'SPSSODescriptor')
+        $role = $this->buildSsoRole($parent, 'SPSSODescriptor')
             ->attribute('AuthnRequestsSigned', $this->authnRequestsSigned)
             ->attribute('WantAssertionsSigned', $this->wantAssertionsSigned)
-            ->append(...array_map(
-                static fn(IndexedEndpoint $endpoint): \DOMElement => $endpoint->toXml(
-                    $document,
-                    'AssertionConsumerService',
-                ),
-                $this->assertionConsumerServices,
-            ))
-            ->append(...array_map(
-                static fn(AttributeConsumingService $service): \DOMElement => $service->toXml($document),
-                $this->attributeConsumingServices,
-            ))
             ->node
         ;
+
+        foreach ($this->assertionConsumerServices as $endpoint) {
+            $endpoint->toXml($role, 'AssertionConsumerService');
+        }
+
+        foreach ($this->attributeConsumingServices as $service) {
+            $service->toXml($role);
+        }
+
+        return $role;
     }
 }

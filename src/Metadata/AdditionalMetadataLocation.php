@@ -39,10 +39,11 @@ final readonly class AdditionalMetadataLocation
         return new self($element->requireText(), $element->requireAttribute('namespace'));
     }
 
-    public function toXml(\DOMDocument $document): \DOMElement
+    public function toXml(\DOMNode $parent): \DOMElement
     {
-        $element = XmlNamespace::Metadata->element($document, 'AdditionalMetadataLocation', $this->location);
-
-        return (new ElementBuilder($element))->attribute('namespace', $this->namespace)->node;
+        return ElementBuilder::appendTo($parent, XmlNamespace::Metadata, 'AdditionalMetadataLocation', $this->location)
+            ->attribute('namespace', $this->namespace)
+            ->node
+        ;
     }
 }

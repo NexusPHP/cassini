@@ -53,10 +53,10 @@ final readonly class ArtifactResolve extends AbstractMessage
     }
 
     #[\Override]
-    public function toXml(\DOMDocument $document): \DOMElement
+    public function toXml(\DOMNode $parent): \DOMElement
     {
-        return $this->buildHeader($document, 'ArtifactResolve')
-            ->texts(XmlNamespace::Protocol, 'Artifact', $this->artifact)
+        return $this->buildHeader($parent, 'ArtifactResolve')
+            ->text(XmlNamespace::Protocol, 'Artifact', $this->artifact)
             ->node
         ;
     }

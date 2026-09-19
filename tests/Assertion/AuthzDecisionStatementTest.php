@@ -15,11 +15,9 @@ namespace Nexus\Cassini\Tests\Assertion;
 
 use Nexus\Cassini\Assertion\Action;
 use Nexus\Cassini\Assertion\ActionNamespace;
-use Nexus\Cassini\Assertion\Assertion;
 use Nexus\Cassini\Assertion\AuthzDecisionStatement;
 use Nexus\Cassini\Assertion\Decision;
 use Nexus\Cassini\Assertion\Evidence;
-use Nexus\Cassini\Assertion\NameId;
 use Nexus\Cassini\Exception\XmlException;
 use Nexus\Cassini\Tests\Fixtures\Samples;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -40,14 +38,14 @@ final class AuthzDecisionStatementTest extends TestCase
           Decision="Permit">
           <saml:Action Namespace="urn:oasis:names:tc:SAML:1.0:action:ghpp">GET</saml:Action>
           <saml:Action Namespace="urn:example:actions">export</saml:Action>
-          <saml:Evidence xmlns:xenc="http://www.w3.org/2001/04/xmlenc#">
+          <saml:Evidence>
             <saml:AssertionIDRef>_earlier-1</saml:AssertionIDRef>
             <saml:AssertionIDRef>_earlier-2</saml:AssertionIDRef>
             <saml:AssertionURIRef>https://idp.example.com/assertions/3</saml:AssertionURIRef>
             <saml:Assertion ID="_evidence-1" Version="2.0" IssueInstant="2026-09-15T11:00:00Z">
               <saml:Issuer>https://idp.example.com</saml:Issuer>
             </saml:Assertion>
-            <saml:EncryptedAssertion xmlns:xenc="http://www.w3.org/2001/04/xmlenc#">
+            <saml:EncryptedAssertion>
               <xenc:EncryptedData xmlns:xenc="http://www.w3.org/2001/04/xmlenc#"/>
             </saml:EncryptedAssertion>
           </saml:Evidence>
@@ -68,7 +66,8 @@ final class AuthzDecisionStatementTest extends TestCase
         self::assertSame('urn:example:actions', $statement->actions[1]->namespace);
         self::assertSame(['_earlier-1', '_earlier-2'], $statement->evidence?->assertionIdRefs);
         self::assertSame(['https://idp.example.com/assertions/3'], $statement->evidence->assertionUriRefs);
-        self::assertSame('_evidence-1', $statement->evidence->assertions[0]->id);
+        self::assertCount(1, $statement->evidence->assertions);
+        self::assertSame('_evidence-1', $statement->evidence->assertions[0]->attribute('ID'));
         self::assertCount(1, $statement->evidence->encryptedAssertions);
         self::assertSame('EncryptedAssertion', $statement->evidence->encryptedAssertions[0]->node->localName);
     }
@@ -84,11 +83,11 @@ final class AuthzDecisionStatementTest extends TestCase
                 ['_earlier-1', '_earlier-2'],
                 ['https://idp.example.com/assertions/3'],
                 [
-                    new Assertion(
-                        '_evidence-1',
-                        new \DateTimeImmutable('2026-09-15T11:00:00Z'),
-                        new NameId('https://idp.example.com'),
-                    ),
+                    $samples->element($samples->compact(<<<'XML'
+                        <saml:Assertion ID="_evidence-1" Version="2.0" IssueInstant="2026-09-15T11:00:00Z">
+                          <saml:Issuer>https://idp.example.com</saml:Issuer>
+                        </saml:Assertion>
+                        XML)),
                 ],
                 [
                     $samples->element(
@@ -120,19 +119,30 @@ final class AuthzDecisionStatementTest extends TestCase
         self::assertNull($read->evidence);
     }
 
-    public function testEmptyEvidenceRoundTrips(): void
+    public function testEvidenceWithOneReferenceRoundTrips(): void
     {
         $samples = new Samples();
-        $xml = $samples->serialize((new Evidence())->toXml(new \DOMDocument()));
+        $xml = $samples->serialize((new Evidence(assertionUriRefs: ['urn:a']))->toXml(new \DOMDocument()));
 
-        self::assertSame('<saml:Evidence xmlns:saml="urn:oasis:names:tc:SAML:2.0:assertion"/>', $xml);
+        self::assertSame($samples->compact(<<<'XML'
+            <saml:Evidence xmlns:saml="urn:oasis:names:tc:SAML:2.0:assertion">
+              <saml:AssertionURIRef>urn:a</saml:AssertionURIRef>
+            </saml:Evidence>
+            XML), $xml);
 
         $evidence = Evidence::fromXml($samples->element($xml));
 
         self::assertSame([], $evidence->assertionIdRefs);
-        self::assertSame([], $evidence->assertionUriRefs);
+        self::assertSame(['urn:a'], $evidence->assertionUriRefs);
         self::assertSame([], $evidence->assertions);
         self::assertSame([], $evidence->encryptedAssertions);
+    }
+
+    public function testEvidenceCarriesAnAssertionThatCannotBeRead(): void
+    {
+        $evidence = Evidence::fromXml((new Samples())->element('<saml:Evidence><saml:Assertion/></saml:Evidence>'));
+
+        self::assertCount(1, $evidence->assertions);
     }
 
     #[DataProvider('provideFromXmlRejectsCases')]
@@ -168,7 +178,7 @@ final class AuthzDecisionStatementTest extends TestCase
 
         yield 'no action' => [
             '<saml:AuthzDecisionStatement Resource="urn:r" Decision="Permit"/>',
-            'Element <saml:AuthzDecisionStatement> must name at least one action.',
+            'Element <saml:AuthzDecisionStatement> must hold at least one <saml:Action>.',
         ];
 
         yield 'action without a namespace' => [
@@ -197,12 +207,12 @@ final class AuthzDecisionStatementTest extends TestCase
             'Element <saml:AssertionIDRef> must not be empty.',
         ];
 
-        yield 'invalid evidence assertion' => [
+        yield 'empty evidence' => [
             \sprintf(
-                '<saml:AuthzDecisionStatement Resource="urn:r" Decision="Permit">%s<saml:Evidence><saml:Assertion/></saml:Evidence></saml:AuthzDecisionStatement>',
+                '<saml:AuthzDecisionStatement Resource="urn:r" Decision="Permit">%s<saml:Evidence/></saml:AuthzDecisionStatement>',
                 $action,
             ),
-            'Element <saml:Assertion> is missing the required "Version" attribute.',
+            'Element <saml:Evidence> must hold at least one reference or assertion.',
         ];
     }
 }

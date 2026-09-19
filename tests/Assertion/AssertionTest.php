@@ -219,6 +219,17 @@ final class AssertionTest extends TestCase
             'Element <saml:Assertion> has more than one <saml:Subject> child.',
         ];
 
+        yield 'repeated advice' => [
+            <<<'XML'
+                <saml:Assertion ID="_a" Version="2.0" IssueInstant="2026-09-15T12:00:00Z">
+                  <saml:Issuer>i</saml:Issuer>
+                  <saml:Advice/>
+                  <saml:Advice/>
+                </saml:Assertion>
+                XML,
+            'Element <saml:Assertion> has more than one <saml:Advice> child.',
+        ];
+
         yield 'repeated conditions' => [
             <<<'XML'
                 <saml:Assertion ID="_a" Version="2.0" IssueInstant="2026-09-15T12:00:00Z">
@@ -249,8 +260,13 @@ final class AssertionTest extends TestCase
             new NameId('https://idp.example.com'),
             new Subject(new NameId('_opaque', NameIdFormat::Transient)),
             new Conditions(audienceRestrictions: [new AudienceRestriction(['https://sp.example.com'])]),
-            [new AuthnStatement(new \DateTimeImmutable('2026-09-15T11:59:30Z'), new AuthnContext(AuthnContextClass::Password))],
-            [new AttributeStatement([new Attribute('mail', ['scott@example.org'])])],
+            authnStatements: [
+                new AuthnStatement(
+                    new \DateTimeImmutable('2026-09-15T11:59:30Z'),
+                    new AuthnContext(AuthnContextClass::Password),
+                ),
+            ],
+            attributeStatements: [new AttributeStatement([new Attribute('mail', ['scott@example.org'])])],
         );
     }
 }

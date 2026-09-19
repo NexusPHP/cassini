@@ -61,12 +61,11 @@ final readonly class AuthnQuery extends AbstractSubjectQuery
     }
 
     #[\Override]
-    public function toXml(\DOMDocument $document): \DOMElement
+    public function toXml(\DOMNode $parent): \DOMElement
     {
-        return $this->buildQueryHeader($document, 'AuthnQuery')
-            ->attribute('SessionIndex', $this->sessionIndex)
-            ->append($this->requestedAuthnContext?->toXml($document))
-            ->node
-        ;
+        $query = $this->buildQueryHeader($parent, 'AuthnQuery')->attribute('SessionIndex', $this->sessionIndex)->node;
+        $this->requestedAuthnContext?->toXml($query);
+
+        return $query;
     }
 }

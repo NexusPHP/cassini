@@ -75,10 +75,10 @@ final class EndpointTest extends TestCase
         $endpoint = $samples->compact(<<<'XML'
             <md:SingleSignOnService
               xmlns:md="urn:oasis:names:tc:SAML:2.0:metadata"
-              xmlns:ns0="urn:example:attr"
+              xmlns:ns8cf3cb13="urn:example:attr"
               Binding="urn:oasis:names:tc:SAML:2.0:bindings:HTTP-POST"
               Location="https://idp.example.com/sso"
-              ns0:Tier="gold">
+              ns8cf3cb13:Tier="gold">
               <ext:Hint xmlns:ext="urn:example:ext">fast</ext:Hint>
               <ext:Hint xmlns:ext="urn:example:ext">cheap</ext:Hint>
             </md:SingleSignOnService>
@@ -86,11 +86,11 @@ final class EndpointTest extends TestCase
         $indexed = $samples->compact(<<<'XML'
             <md:AssertionConsumerService
               xmlns:md="urn:oasis:names:tc:SAML:2.0:metadata"
-              xmlns:ns0="urn:example:attr"
+              xmlns:ns8cf3cb13="urn:example:attr"
               Binding="urn:oasis:names:tc:SAML:2.0:bindings:HTTP-POST"
               Location="https://sp.example.com/acs"
-              index="0"
-              ns0:Tier="gold">
+              ns8cf3cb13:Tier="gold"
+              index="0">
               <ext:Hint xmlns:ext="urn:example:ext">fast</ext:Hint>
               <ext:Hint xmlns:ext="urn:example:ext">cheap</ext:Hint>
             </md:AssertionConsumerService>
@@ -169,6 +169,16 @@ final class EndpointTest extends TestCase
         self::assertSame(
             $samples->compact(self::INDEXED),
             $samples->serialize($endpoint->toXml(new \DOMDocument(), 'AssertionConsumerService')),
+        );
+    }
+
+    public function testAnIndexedEndpointIsAnEndpoint(): void
+    {
+        $accept = static fn(Endpoint $endpoint): string => $endpoint->location;
+
+        self::assertSame(
+            'https://sp.example.com/acs',
+            $accept(new IndexedEndpoint(0, Binding::HttpPost, 'https://sp.example.com/acs')),
         );
     }
 

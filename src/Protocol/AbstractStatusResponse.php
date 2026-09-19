@@ -65,11 +65,11 @@ abstract readonly class AbstractStatusResponse extends AbstractMessage
         ];
     }
 
-    protected function buildResponseHeader(\DOMDocument $document, string $localName): ElementBuilder
+    protected function buildResponseHeader(\DOMNode $parent, string $localName): ElementBuilder
     {
-        return $this->buildHeader($document, $localName)
-            ->attribute('InResponseTo', $this->inResponseTo)
-            ->append($this->status->toXml($document))
-        ;
+        $builder = $this->buildHeader($parent, $localName)->attribute('InResponseTo', $this->inResponseTo);
+        $this->status->toXml($builder->node);
+
+        return $builder;
     }
 }

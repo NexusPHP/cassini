@@ -50,14 +50,17 @@ final readonly class AuthnStatement
         );
     }
 
-    public function toXml(\DOMDocument $document): \DOMElement
+    public function toXml(\DOMNode $parent): \DOMElement
     {
-        return (new ElementBuilder(XmlNamespace::Assertion->element($document, 'AuthnStatement')))
+        $statement = ElementBuilder::appendTo($parent, XmlNamespace::Assertion, 'AuthnStatement')
             ->attribute('AuthnInstant', $this->authnInstant)
             ->attribute('SessionIndex', $this->sessionIndex)
             ->attribute('SessionNotOnOrAfter', $this->sessionNotOnOrAfter)
-            ->append($this->subjectLocality?->toXml($document), $this->context->toXml($document))
             ->node
         ;
+        $this->subjectLocality?->toXml($statement);
+        $this->context->toXml($statement);
+
+        return $statement;
     }
 }

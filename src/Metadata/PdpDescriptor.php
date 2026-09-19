@@ -70,49 +70,31 @@ final readonly class PdpDescriptor extends AbstractRoleDescriptor
     public static function fromXml(Element $element): self
     {
         $role = self::readRole($element, 'PDPDescriptor');
-        $authzServices = array_map(
-            Endpoint::fromXml(...),
-            $element->children(XmlNamespace::Metadata, 'AuthzService'),
-        );
-
-        if ([] === $authzServices) {
-            throw new XmlException(\sprintf(
-                'Element <%s> must hold at least one <md:AuthzService>.',
-                $element->node->nodeName,
-            ));
-        }
 
         return new self(
-            $authzServices,
+            array_map(Endpoint::fromXml(...), $element->requireChildren(XmlNamespace::Metadata, 'AuthzService')),
             ...$role,
             assertionIdRequestServices: array_map(
                 Endpoint::fromXml(...),
                 $element->children(XmlNamespace::Metadata, 'AssertionIDRequestService'),
             ),
-            nameIdFormats: array_map(
-                static fn(string $format): NameIdFormat|string => NameIdFormat::tryFrom($format) ?? $format,
-                $element->texts(XmlNamespace::Metadata, 'NameIDFormat'),
-            ),
+            nameIdFormats: $element->enumTexts(XmlNamespace::Metadata, 'NameIDFormat', NameIdFormat::class),
         );
     }
 
     #[\Override]
-    public function toXml(\DOMDocument $document): \DOMElement
+    public function toXml(\DOMNode $parent): \DOMElement
     {
-        return $this->buildRole($document, 'PDPDescriptor')
-            ->append(...array_map(
-                static fn(Endpoint $endpoint): \DOMElement => $endpoint->toXml($document, 'AuthzService'),
-                $this->authzServices,
-            ))
-            ->append(...array_map(
-                static fn(Endpoint $endpoint): \DOMElement => $endpoint->toXml(
-                    $document,
-                    'AssertionIDRequestService',
-                ),
-                $this->assertionIdRequestServices,
-            ))
-            ->texts(XmlNamespace::Metadata, 'NameIDFormat', ...$this->nameIdFormats)
-            ->node
-        ;
+        $builder = $this->buildRole($parent, 'PDPDescriptor');
+
+        foreach ($this->authzServices as $endpoint) {
+            $endpoint->toXml($builder->node, 'AuthzService');
+        }
+
+        foreach ($this->assertionIdRequestServices as $endpoint) {
+            $endpoint->toXml($builder->node, 'AssertionIDRequestService');
+        }
+
+        return $builder->texts(XmlNamespace::Metadata, 'NameIDFormat', ...$this->nameIdFormats)->node;
     }
 }

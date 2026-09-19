@@ -49,22 +49,11 @@ final readonly class AffiliationDescriptor
     public static function fromXml(Element $element): self
     {
         $element->requireName(XmlNamespace::Metadata, 'AffiliationDescriptor');
-        $affiliateMembers = $element->texts(XmlNamespace::Metadata, 'AffiliateMember');
-
-        if ([] === $affiliateMembers) {
-            throw new XmlException(\sprintf(
-                'Element <%s> must hold at least one <md:AffiliateMember>.',
-                $element->node->nodeName,
-            ));
-        }
 
         return new self(
             $element->requireAttribute('affiliationOwnerID'),
-            $affiliateMembers,
-            array_values(array_filter(
-                array_map(KeyDescriptor::fromXml(...), $element->children(XmlNamespace::Metadata, 'KeyDescriptor')),
-                static fn(KeyDescriptor $keyDescriptor): bool => [] !== $keyDescriptor->certificates,
-            )),
+            $element->requireTexts(XmlNamespace::Metadata, 'AffiliateMember'),
+            array_map(KeyDescriptor::fromXml(...), $element->children(XmlNamespace::Metadata, 'KeyDescriptor')),
             $element->attribute('ID'),
             $element->dateTimeAttribute('validUntil'),
             $element->durationAttribute('cacheDuration'),
@@ -73,9 +62,9 @@ final readonly class AffiliationDescriptor
         );
     }
 
-    public function toXml(\DOMDocument $document): \DOMElement
+    public function toXml(\DOMNode $parent): \DOMElement
     {
-        return (new ElementBuilder(XmlNamespace::Metadata->element($document, 'AffiliationDescriptor')))
+        $affiliation = ElementBuilder::appendTo($parent, XmlNamespace::Metadata, 'AffiliationDescriptor')
             ->attribute('affiliationOwnerID', $this->affiliationOwnerId)
             ->attribute('ID', $this->id)
             ->attribute('validUntil', $this->validUntil)
@@ -83,13 +72,13 @@ final readonly class AffiliationDescriptor
             ->otherAttributes($this->otherAttributes)
             ->wrap(XmlNamespace::Metadata, 'Extensions', ...$this->extensions)
             ->texts(XmlNamespace::Metadata, 'AffiliateMember', ...$this->affiliateMembers)
-            ->append(...array_map(
-                static fn(KeyDescriptor $keyDescriptor): ?\DOMElement => [] === $keyDescriptor->certificates
-                    ? null
-                    : $keyDescriptor->toXml($document),
-                $this->keyDescriptors,
-            ))
             ->node
         ;
+
+        foreach ($this->keyDescriptors as $keyDescriptor) {
+            $keyDescriptor->toXml($affiliation);
+        }
+
+        return $affiliation;
     }
 }

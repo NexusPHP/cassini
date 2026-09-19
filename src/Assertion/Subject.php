@@ -30,8 +30,8 @@ final readonly class Subject
      */
     public function __construct(
         public ?NameId $nameId = null,
-        public array $confirmations = [],
         public ?Element $baseId = null,
+        public array $confirmations = [],
     ) {
     }
 
@@ -48,26 +48,32 @@ final readonly class Subject
             $element->forbidChild(XmlNamespace::Assertion, 'BaseID', 'must not accompany a <saml:NameID>');
         }
 
+        $baseId = $element->singleChild(XmlNamespace::Assertion, 'BaseID');
+        $confirmations = $element->children(XmlNamespace::Assertion, 'SubjectConfirmation');
+
+        if (null === $nameId && null === $baseId && [] === $confirmations) {
+            throw new XmlException(\sprintf(
+                'Element <%s> must hold an identifier or a <saml:SubjectConfirmation>.',
+                $element->node->nodeName,
+            ));
+        }
+
         return new self(
             null === $nameId ? null : NameId::fromXml($nameId),
-            array_map(
-                SubjectConfirmation::fromXml(...),
-                $element->children(XmlNamespace::Assertion, 'SubjectConfirmation'),
-            ),
-            $element->singleChild(XmlNamespace::Assertion, 'BaseID'),
+            $baseId,
+            array_map(SubjectConfirmation::fromXml(...), $confirmations),
         );
     }
 
-    public function toXml(\DOMDocument $document): \DOMElement
+    public function toXml(\DOMNode $parent): \DOMElement
     {
-        return (new ElementBuilder(XmlNamespace::Assertion->element($document, 'Subject')))
-            ->import($this->baseId)
-            ->append($this->nameId?->toXml($document))
-            ->append(...array_map(
-                static fn(SubjectConfirmation $confirmation): \DOMElement => $confirmation->toXml($document),
-                $this->confirmations,
-            ))
-            ->node
-        ;
+        $subject = ElementBuilder::appendTo($parent, XmlNamespace::Assertion, 'Subject')->import($this->baseId)->node;
+        $this->nameId?->toXml($subject);
+
+        foreach ($this->confirmations as $confirmation) {
+            $confirmation->toXml($subject);
+        }
+
+        return $subject;
     }
 }

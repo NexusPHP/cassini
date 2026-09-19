@@ -48,9 +48,9 @@ final readonly class NameId
         );
     }
 
-    public function toXml(\DOMDocument $document, string $localName = 'NameID'): \DOMElement
+    public function toXml(\DOMNode $parent, string $localName = 'NameID'): \DOMElement
     {
-        return (new ElementBuilder(XmlNamespace::Assertion->element($document, $localName, $this->value)))
+        return ElementBuilder::appendTo($parent, XmlNamespace::Assertion, $localName, $this->value)
             ->attribute('NameQualifier', $this->nameQualifier)
             ->attribute('SPNameQualifier', $this->spNameQualifier)
             ->attribute('Format', $this->format)

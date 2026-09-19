@@ -40,7 +40,7 @@ abstract readonly class AbstractMessage
     ) {
     }
 
-    abstract public function toXml(\DOMDocument $document): \DOMElement;
+    abstract public function toXml(\DOMNode $parent): \DOMElement;
 
     /**
      * @return array{
@@ -77,23 +77,23 @@ abstract readonly class AbstractMessage
         ];
     }
 
-    protected function buildHeader(\DOMDocument $document, string $localName): ElementBuilder
+    protected function buildHeader(\DOMNode $parent, string $localName): ElementBuilder
     {
-        $node = XmlNamespace::Protocol->element($document, $localName);
-        $node->setAttributeNS(
+        $builder = ElementBuilder::appendTo($parent, XmlNamespace::Protocol, $localName);
+        $builder->node->setAttributeNS(
             XmlNamespace::Xmlns->value,
             XmlNamespace::Xmlns->qualify(XmlNamespace::Assertion->prefix()),
             XmlNamespace::Assertion->value,
         );
-
-        return (new ElementBuilder($node))
+        $builder
             ->attribute('ID', $this->id)
             ->attribute('Version', Assertion::VERSION)
             ->attribute('IssueInstant', $this->issueInstant)
             ->attribute('Destination', $this->destination)
             ->attribute('Consent', $this->consent)
-            ->append($this->issuer?->toXml($document, 'Issuer'))
-            ->wrap(XmlNamespace::Protocol, 'Extensions', ...$this->extensions)
         ;
+        $this->issuer?->toXml($builder->node, 'Issuer');
+
+        return $builder->wrap(XmlNamespace::Protocol, 'Extensions', ...$this->extensions);
     }
 }

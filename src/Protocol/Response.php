@@ -68,14 +68,14 @@ final readonly class Response extends AbstractStatusResponse
     }
 
     #[\Override]
-    public function toXml(\DOMDocument $document): \DOMElement
+    public function toXml(\DOMNode $parent): \DOMElement
     {
-        return $this->buildResponseHeader($document, 'Response')
-            ->append(...array_map(
-                static fn(Assertion $assertion): \DOMElement => $assertion->toXml($document),
-                $this->assertions,
-            ))
-            ->node
-        ;
+        $response = $this->buildResponseHeader($parent, 'Response')->node;
+
+        foreach ($this->assertions as $assertion) {
+            $assertion->toXml($response);
+        }
+
+        return $response;
     }
 }

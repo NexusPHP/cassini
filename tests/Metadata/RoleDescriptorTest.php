@@ -45,17 +45,17 @@ final class RoleDescriptorTest extends TestCase
 {
     private const string ROLE = <<<'XML'
         <md:%1$s xmlns:md="urn:oasis:names:tc:SAML:2.0:metadata"
-          xmlns:ns0="urn:example:attr"
+          xmlns:ns8cf3cb13="urn:example:attr"
           ID="_role"
           validUntil="2027-01-01T00:00:00Z"
           cacheDuration="PT6H"
           protocolSupportEnumeration="urn:oasis:names:tc:SAML:2.0:protocol"
           errorURL="https://authority.example.com/error"
-          ns0:Tier="gold">
-          <md:Extensions xmlns:ext="urn:example:ext">
+          ns8cf3cb13:Tier="gold">
+          <md:Extensions>
             <ext:Hint xmlns:ext="urn:example:ext">fast</ext:Hint>
           </md:Extensions>
-          <md:KeyDescriptor xmlns:ds="http://www.w3.org/2000/09/xmldsig#" use="signing">
+          <md:KeyDescriptor use="signing">
             <ds:KeyInfo xmlns:ds="http://www.w3.org/2000/09/xmldsig#">
               <ds:X509Data>
                 <ds:X509Certificate>%2$s</ds:X509Certificate>
@@ -325,7 +325,7 @@ final class RoleDescriptorTest extends TestCase
     private function commonMembers(): array
     {
         return [
-            'keyDescriptors' => [new KeyDescriptor([(new Keys())->rsaCertificate()], KeyUse::Signing), new KeyDescriptor([])],
+            'keyDescriptors' => [new KeyDescriptor([(new Keys())->rsaCertificate()], KeyUse::Signing)],
             'id' => '_role',
             'validUntil' => new \DateTimeImmutable('2027-01-01T00:00:00Z'),
             'cacheDuration' => new \DateInterval('PT6H'),

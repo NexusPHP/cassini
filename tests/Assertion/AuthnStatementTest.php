@@ -148,7 +148,7 @@ final class AuthnStatementTest extends TestCase
             <saml:AuthnContext xmlns:saml="urn:oasis:names:tc:SAML:2.0:assertion">
               <saml:AuthnContextClassRef>urn:example:class</saml:AuthnContextClassRef>
               <saml:AuthnContextDecl xmlns:ac="urn:example:ac">
-                <ac:Password xmlns:ac="urn:example:ac" Length="12"/>
+                <ac:Password Length="12"/>
               </saml:AuthnContextDecl>
               <saml:AuthenticatingAuthority>https://upstream.example.com</saml:AuthenticatingAuthority>
             </saml:AuthnContext>

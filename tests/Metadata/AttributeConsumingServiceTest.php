@@ -39,7 +39,7 @@ final class AttributeConsumingServiceTest extends TestCase
             NameFormat="urn:oasis:names:tc:SAML:2.0:attrname-format:uri"
             FriendlyName="mail"
             isRequired="true"/>
-          <md:RequestedAttribute xmlns:saml="urn:oasis:names:tc:SAML:2.0:assertion" Name="role" isRequired="false">
+          <md:RequestedAttribute Name="role" isRequired="false">
             <saml:AttributeValue xmlns:saml="urn:oasis:names:tc:SAML:2.0:assertion">staff</saml:AttributeValue>
             <saml:AttributeValue xmlns:saml="urn:oasis:names:tc:SAML:2.0:assertion">admin</saml:AttributeValue>
           </md:RequestedAttribute>
@@ -96,11 +96,11 @@ final class AttributeConsumingServiceTest extends TestCase
         $xml = $samples->compact(<<<'XML'
             <md:RequestedAttribute
               xmlns:md="urn:oasis:names:tc:SAML:2.0:metadata"
-              xmlns:ns0="urn:oasis:names:tc:SAML:2.0:profiles:attribute:X500"
+              xmlns:nsc7d232a4="urn:oasis:names:tc:SAML:2.0:profiles:attribute:X500"
               Name="urn:oid:2.5.4.42"
               NameFormat="urn:oasis:names:tc:SAML:2.0:attrname-format:uri"
               FriendlyName="givenName"
-              ns0:Encoding="LDAP"
+              nsc7d232a4:Encoding="LDAP"
               isRequired="false">
               <saml:AttributeValue xmlns:saml="urn:oasis:names:tc:SAML:2.0:assertion">Scott</saml:AttributeValue>
             </md:RequestedAttribute>

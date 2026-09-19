@@ -20,7 +20,7 @@ use Nexus\Cassini\Exception\XmlException;
  */
 final readonly class Element
 {
-    private const array RESERVED_ATTRIBUTE_NAMESPACES = [
+    public const array RESERVED_ATTRIBUTE_NAMESPACES = [
         XmlNamespace::Xml->value,
         XmlNamespace::Xmlns->value,
         XmlNamespace::SchemaInstance->value,
@@ -104,6 +104,26 @@ final readonly class Element
         return $children;
     }
 
+    /**
+     * @return non-empty-list<self>
+     *
+     * @throws XmlException
+     */
+    public function requireChildren(XmlNamespace $namespace, string $localName): array
+    {
+        $children = $this->children($namespace, $localName);
+
+        if ([] === $children) {
+            throw new XmlException(\sprintf(
+                'Element <%s> must hold at least one <%s>.',
+                $this->node->nodeName,
+                $namespace->qualify($localName),
+            ));
+        }
+
+        return $children;
+    }
+
     public function child(XmlNamespace $namespace, string $localName): ?self
     {
         foreach ($this->node->childNodes as $child) {
@@ -180,7 +200,11 @@ final readonly class Element
         foreach ($this->node->attributes as $attribute) {
             $namespace = $attribute->namespaceURI;
 
-            if (null !== $namespace && ! \in_array($namespace, self::RESERVED_ATTRIBUTE_NAMESPACES, true)) {
+            if (
+                null !== $namespace
+                && $namespace !== $this->node->namespaceURI
+                && ! \in_array($namespace, self::RESERVED_ATTRIBUTE_NAMESPACES, true)
+            ) {
                 $attributes[\sprintf('{%s}%s', $namespace, $attribute->localName)] = (string) $attribute->nodeValue;
             }
         }
@@ -430,6 +454,38 @@ final readonly class Element
     }
 
     /**
+     * Returns the text of each matching child as the enum case it names, or as itself when the enum does not define it.
+     *
+     * @template T of \BackedEnum
+     *
+     * @param class-string<T> $enum
+     *
+     * @return list<string|T>
+     *
+     * @throws XmlException
+     */
+    public function enumTexts(XmlNamespace $namespace, string $localName, string $enum): array
+    {
+        return array_map(
+            static fn(string $text): \BackedEnum|string => $enum::tryFrom($text) ?? $text,
+            $this->texts($namespace, $localName),
+        );
+    }
+
+    /**
+     * @return non-empty-list<string>
+     *
+     * @throws XmlException
+     */
+    public function requireTexts(XmlNamespace $namespace, string $localName): array
+    {
+        return array_map(
+            static fn(self $child): string => $child->requireText(),
+            $this->requireChildren($namespace, $localName),
+        );
+    }
+
+    /**
      * Returns the text of each matching child keyed by its `xml:lang`, where a later child replaces an earlier one
      * and a child without a valid language tag is keyed by the empty string.
      *
@@ -447,6 +503,25 @@ final readonly class Element
         }
 
         return $texts;
+    }
+
+    /**
+     * Returns the text as a non-negative integer, where the white space around it is not significant.
+     *
+     * @throws XmlException
+     */
+    public function integer(): int
+    {
+        $text = trim($this->text(), " \t\r\n");
+
+        if (preg_match(self::NON_NEGATIVE_INTEGER_PATTERN, $text) !== 1) {
+            throw new XmlException(\sprintf(
+                'Element <%s> does not contain a valid non-negative integer.',
+                $this->node->nodeName,
+            ));
+        }
+
+        return (int) $text;
     }
 
     /**

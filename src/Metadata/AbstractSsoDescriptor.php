@@ -28,26 +28,26 @@ abstract readonly class AbstractSsoDescriptor extends AbstractRoleDescriptor
 {
     /**
      * @param list<KeyDescriptor>       $keyDescriptors
-     * @param list<Endpoint>            $singleLogoutServices
      * @param list<IndexedEndpoint>     $artifactResolutionServices
+     * @param list<Endpoint>            $singleLogoutServices
+     * @param list<Endpoint>            $manageNameIdServices
      * @param list<NameIdFormat|string> $nameIdFormats
      * @param non-empty-list<string>    $protocolSupportEnumeration
-     * @param list<Endpoint>            $manageNameIdServices
      * @param list<Element>             $extensions                 Children of `<md:Extensions>`
      * @param list<ContactPerson>       $contactPersons
      * @param array<string, string>     $otherAttributes            Values keyed by `{namespace}localName`
      */
     public function __construct(
         array $keyDescriptors = [],
-        public array $singleLogoutServices = [],
         public array $artifactResolutionServices = [],
+        public array $singleLogoutServices = [],
+        public array $manageNameIdServices = [],
         public array $nameIdFormats = [],
         array $protocolSupportEnumeration = [XmlNamespace::Protocol->value],
         ?string $id = null,
         ?\DateTimeImmutable $validUntil = null,
         ?\DateInterval $cacheDuration = null,
         ?string $errorUrl = null,
-        public array $manageNameIdServices = [],
         array $extensions = [],
         ?Organization $organization = null,
         array $contactPersons = [],
@@ -70,15 +70,15 @@ abstract readonly class AbstractSsoDescriptor extends AbstractRoleDescriptor
     /**
      * @return array{
      *     keyDescriptors: list<KeyDescriptor>,
-     *     singleLogoutServices: list<Endpoint>,
      *     artifactResolutionServices: list<IndexedEndpoint>,
+     *     singleLogoutServices: list<Endpoint>,
+     *     manageNameIdServices: list<Endpoint>,
      *     nameIdFormats: list<NameIdFormat|string>,
      *     protocolSupportEnumeration: non-empty-list<string>,
      *     id: ?string,
      *     validUntil: ?\DateTimeImmutable,
      *     cacheDuration: ?\DateInterval,
      *     errorUrl: ?string,
-     *     manageNameIdServices: list<Endpoint>,
      *     extensions: list<Element>,
      *     organization: ?Organization,
      *     contactPersons: list<ContactPerson>,
@@ -91,44 +91,38 @@ abstract readonly class AbstractSsoDescriptor extends AbstractRoleDescriptor
     {
         return [
             ...self::readRole($element, $localName),
-            'singleLogoutServices' => array_map(
-                Endpoint::fromXml(...),
-                $element->children(XmlNamespace::Metadata, 'SingleLogoutService'),
-            ),
             'artifactResolutionServices' => array_map(
                 IndexedEndpoint::fromXml(...),
                 $element->children(XmlNamespace::Metadata, 'ArtifactResolutionService'),
             ),
-            'nameIdFormats' => array_map(
-                static fn(string $format): NameIdFormat|string => NameIdFormat::tryFrom($format) ?? $format,
-                $element->texts(XmlNamespace::Metadata, 'NameIDFormat'),
+            'singleLogoutServices' => array_map(
+                Endpoint::fromXml(...),
+                $element->children(XmlNamespace::Metadata, 'SingleLogoutService'),
             ),
             'manageNameIdServices' => array_map(
                 Endpoint::fromXml(...),
                 $element->children(XmlNamespace::Metadata, 'ManageNameIDService'),
             ),
+            'nameIdFormats' => $element->enumTexts(XmlNamespace::Metadata, 'NameIDFormat', NameIdFormat::class),
         ];
     }
 
-    protected function buildSsoRole(\DOMDocument $document, string $localName): ElementBuilder
+    protected function buildSsoRole(\DOMNode $parent, string $localName): ElementBuilder
     {
-        return $this->buildRole($document, $localName)
-            ->append(...array_map(
-                static fn(IndexedEndpoint $endpoint): \DOMElement => $endpoint->toXml(
-                    $document,
-                    'ArtifactResolutionService',
-                ),
-                $this->artifactResolutionServices,
-            ))
-            ->append(...array_map(
-                static fn(Endpoint $endpoint): \DOMElement => $endpoint->toXml($document, 'SingleLogoutService'),
-                $this->singleLogoutServices,
-            ))
-            ->append(...array_map(
-                static fn(Endpoint $endpoint): \DOMElement => $endpoint->toXml($document, 'ManageNameIDService'),
-                $this->manageNameIdServices,
-            ))
-            ->texts(XmlNamespace::Metadata, 'NameIDFormat', ...$this->nameIdFormats)
-        ;
+        $builder = $this->buildRole($parent, $localName);
+
+        foreach ($this->artifactResolutionServices as $endpoint) {
+            $endpoint->toXml($builder->node, 'ArtifactResolutionService');
+        }
+
+        foreach ($this->singleLogoutServices as $endpoint) {
+            $endpoint->toXml($builder->node, 'SingleLogoutService');
+        }
+
+        foreach ($this->manageNameIdServices as $endpoint) {
+            $endpoint->toXml($builder->node, 'ManageNameIDService');
+        }
+
+        return $builder->texts(XmlNamespace::Metadata, 'NameIDFormat', ...$this->nameIdFormats);
     }
 }

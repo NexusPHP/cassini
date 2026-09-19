@@ -20,6 +20,7 @@ use Nexus\Cassini\Metadata\KeyDescriptor;
 use Nexus\Cassini\Metadata\KeyUse;
 use Nexus\Cassini\Tests\Fixtures\Keys;
 use Nexus\Cassini\Tests\Fixtures\Samples;
+use Nexus\Cassini\Xml\XmlNamespace;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -42,10 +43,7 @@ final class KeyDescriptorTest extends TestCase
             </ds:X509Data>
           </ds:KeyInfo>
           <md:EncryptionMethod Algorithm="http://www.w3.org/2009/xmlenc11#aes256-gcm"/>
-          <md:EncryptionMethod
-            xmlns:xenc="http://www.w3.org/2001/04/xmlenc#"
-            xmlns:ds="http://www.w3.org/2000/09/xmldsig#"
-            Algorithm="http://www.w3.org/2001/04/xmlenc#rsa-oaep-mgf1p">
+          <md:EncryptionMethod Algorithm="http://www.w3.org/2001/04/xmlenc#rsa-oaep-mgf1p">
             <xenc:KeySize xmlns:xenc="http://www.w3.org/2001/04/xmlenc#">2048</xenc:KeySize>
             <xenc:OAEPparams xmlns:xenc="http://www.w3.org/2001/04/xmlenc#">9lWu3Q==</xenc:OAEPparams>
             <ds:DigestMethod xmlns:ds="http://www.w3.org/2000/09/xmldsig#" Algorithm="http://www.w3.org/2001/04/xmlenc#sha256"/>
@@ -163,6 +161,34 @@ final class KeyDescriptorTest extends TestCase
         self::assertSame([], $descriptor->certificates);
     }
 
+    public function testTheKeyInfoThatWasReadIsWrittenAgain(): void
+    {
+        $samples = new Samples();
+        $keys = new Keys();
+        $xml = $samples->compact(\sprintf(
+            <<<'XML'
+                <md:KeyDescriptor xmlns:md="urn:oasis:names:tc:SAML:2.0:metadata" use="signing">
+                  <ds:KeyInfo xmlns:ds="http://www.w3.org/2000/09/xmldsig#">
+                    <ds:KeyName>idp-2026</ds:KeyName>
+                    <ds:X509Data>
+                      <ds:X509SubjectName>CN=idp</ds:X509SubjectName>
+                      <ds:X509Certificate>%s</ds:X509Certificate>
+                      <ds:X509Certificate>%s</ds:X509Certificate>
+                    </ds:X509Data>
+                  </ds:KeyInfo>
+                </md:KeyDescriptor>
+                XML,
+            $keys->rsaCertificate()->toBase64(),
+            $keys->otherRsaCertificate()->toBase64(),
+        ));
+        $descriptor = KeyDescriptor::fromXml($samples->element($xml));
+
+        self::assertSame([$keys->rsaCertificate()->fingerprint()], $this->fingerprints($descriptor));
+        self::assertTrue($descriptor->keyInfo?->is(XmlNamespace::Signature, 'KeyInfo'));
+        self::assertSame($xml, $samples->serialize($descriptor->toXml(new \DOMDocument())));
+        self::assertNull((new KeyDescriptor([$keys->rsaCertificate()]))->keyInfo);
+    }
+
     public function testKeyWithoutUseServesBothPurposes(): void
     {
         $either = new KeyDescriptor([]);
@@ -214,27 +240,7 @@ final class KeyDescriptorTest extends TestCase
 
         yield 'key size that is not an integer' => [
             '<md:EncryptionMethod Algorithm="urn:a"><xenc:KeySize>large</xenc:KeySize></md:EncryptionMethod>',
-            'Key size "large" is not a valid non-negative integer.',
-        ];
-
-        yield 'key size with a trailing line break' => [
-            "<md:EncryptionMethod Algorithm=\"urn:a\"><xenc:KeySize>256\n</xenc:KeySize></md:EncryptionMethod>",
-            "Key size \"256\n\" is not a valid non-negative integer.",
-        ];
-
-        yield 'key size with a leading sign' => [
-            '<md:EncryptionMethod Algorithm="urn:a"><xenc:KeySize>+256</xenc:KeySize></md:EncryptionMethod>',
-            'Key size "+256" is not a valid non-negative integer.',
-        ];
-
-        yield 'key size beyond nine digits' => [
-            '<md:EncryptionMethod Algorithm="urn:a"><xenc:KeySize>1234567890</xenc:KeySize></md:EncryptionMethod>',
-            'Key size "1234567890" is not a valid non-negative integer.',
-        ];
-
-        yield 'blank key size' => [
-            '<md:EncryptionMethod Algorithm="urn:a"><xenc:KeySize/></md:EncryptionMethod>',
-            'Element <xenc:KeySize> must not be empty.',
+            'Element <xenc:KeySize> does not contain a valid non-negative integer.',
         ];
 
         yield 'repeated key size' => [
@@ -262,7 +268,7 @@ final class KeyDescriptorTest extends TestCase
         self::assertSame([], $method->others);
     }
 
-    public function testEncryptionMethodWritesAKeySizeOfZeroAndOneDigit(): void
+    public function testEncryptionMethodWritesAKeySizeOfZero(): void
     {
         $samples = new Samples();
         $xml = $samples->serialize((new EncryptionMethod('urn:a', 0))->toXml(new \DOMDocument()));
@@ -273,9 +279,6 @@ final class KeyDescriptorTest extends TestCase
             </md:EncryptionMethod>
             XML), $xml);
         self::assertSame(0, EncryptionMethod::fromXml($samples->element($xml))->keySize);
-        self::assertSame(123456789, EncryptionMethod::fromXml($samples->element(
-            '<md:EncryptionMethod Algorithm="urn:a"><xenc:KeySize xmlns:xenc="http://www.w3.org/2001/04/xmlenc#">123456789</xenc:KeySize></md:EncryptionMethod>',
-        ))->keySize);
     }
 
     public function testRejectsACertificateThatIsNotBase64(): void

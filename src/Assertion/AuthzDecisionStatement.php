@@ -42,12 +42,8 @@ final readonly class AuthzDecisionStatement
     public static function fromXml(Element $element): self
     {
         $decision = $element->requireAttribute('Decision');
-        $actions = array_map(Action::fromXml(...), $element->children(XmlNamespace::Assertion, 'Action'));
+        $actions = array_map(Action::fromXml(...), $element->requireChildren(XmlNamespace::Assertion, 'Action'));
         $evidence = $element->singleChild(XmlNamespace::Assertion, 'Evidence');
-
-        if ([] === $actions) {
-            throw new XmlException(\sprintf('Element <%s> must name at least one action.', $element->node->nodeName));
-        }
 
         return new self(
             $element->requireAttribute('Resource'),
@@ -59,17 +55,20 @@ final readonly class AuthzDecisionStatement
         );
     }
 
-    public function toXml(\DOMDocument $document): \DOMElement
+    public function toXml(\DOMNode $parent): \DOMElement
     {
-        return (new ElementBuilder(XmlNamespace::Assertion->element($document, 'AuthzDecisionStatement')))
+        $statement = ElementBuilder::appendTo($parent, XmlNamespace::Assertion, 'AuthzDecisionStatement')
             ->attribute('Resource', $this->resource)
             ->attribute('Decision', $this->decision)
-            ->append(...array_map(
-                static fn(Action $action): \DOMElement => $action->toXml($document),
-                $this->actions,
-            ))
-            ->append($this->evidence?->toXml($document))
             ->node
         ;
+
+        foreach ($this->actions as $action) {
+            $action->toXml($statement);
+        }
+
+        $this->evidence?->toXml($statement);
+
+        return $statement;
     }
 }

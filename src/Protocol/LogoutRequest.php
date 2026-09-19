@@ -33,6 +33,7 @@ final readonly class LogoutRequest extends AbstractMessage
         string $id,
         \DateTimeImmutable $issueInstant,
         public ?NameId $nameId,
+        public ?Element $baseId = null,
         ?NameId $issuer = null,
         ?string $destination = null,
         null|Consent|string $consent = null,
@@ -40,7 +41,6 @@ final readonly class LogoutRequest extends AbstractMessage
         public array $sessionIndexes = [],
         public ?\DateTimeImmutable $notOnOrAfter = null,
         public ?string $reason = null,
-        public ?Element $baseId = null,
     ) {
         parent::__construct($id, $issueInstant, $issuer, $destination, $consent, $extensions);
     }
@@ -74,15 +74,15 @@ final readonly class LogoutRequest extends AbstractMessage
     }
 
     #[\Override]
-    public function toXml(\DOMDocument $document): \DOMElement
+    public function toXml(\DOMNode $parent): \DOMElement
     {
-        return $this->buildHeader($document, 'LogoutRequest')
+        $builder = $this->buildHeader($parent, 'LogoutRequest')
             ->attribute('NotOnOrAfter', $this->notOnOrAfter)
             ->attribute('Reason', $this->reason)
             ->import($this->baseId)
-            ->append($this->nameId?->toXml($document))
-            ->texts(XmlNamespace::Protocol, 'SessionIndex', ...$this->sessionIndexes)
-            ->node
         ;
+        $this->nameId?->toXml($builder->node);
+
+        return $builder->texts(XmlNamespace::Protocol, 'SessionIndex', ...$this->sessionIndexes)->node;
     }
 }

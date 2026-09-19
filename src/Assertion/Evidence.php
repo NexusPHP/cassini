@@ -26,10 +26,10 @@ use Nexus\Cassini\Xml\XmlNamespace;
 final readonly class Evidence
 {
     /**
-     * @param list<string>    $assertionIdRefs
-     * @param list<string>    $assertionUriRefs
-     * @param list<Assertion> $assertions
-     * @param list<Element>   $encryptedAssertions
+     * @param list<string>  $assertionIdRefs
+     * @param list<string>  $assertionUriRefs
+     * @param list<Element> $assertions          `<saml:Assertion>` elements, which keep their signatures
+     * @param list<Element> $encryptedAssertions
      */
     public function __construct(
         public array $assertionIdRefs = [],
@@ -44,24 +44,28 @@ final readonly class Evidence
      */
     public static function fromXml(Element $element): self
     {
+        if ([] === $element->childElements()) {
+            throw new XmlException(\sprintf(
+                'Element <%s> must hold at least one reference or assertion.',
+                $element->node->nodeName,
+            ));
+        }
+
         return new self(
             $element->texts(XmlNamespace::Assertion, 'AssertionIDRef'),
             $element->texts(XmlNamespace::Assertion, 'AssertionURIRef'),
-            array_map(Assertion::fromXml(...), $element->children(XmlNamespace::Assertion, 'Assertion')),
+            $element->children(XmlNamespace::Assertion, 'Assertion'),
             $element->children(XmlNamespace::Assertion, 'EncryptedAssertion'),
         );
     }
 
-    public function toXml(\DOMDocument $document): \DOMElement
+    public function toXml(\DOMNode $parent): \DOMElement
     {
-        return (new ElementBuilder(XmlNamespace::Assertion->element($document, 'Evidence')))
+        return ElementBuilder::appendTo($parent, XmlNamespace::Assertion, 'Evidence')
             ->texts(XmlNamespace::Assertion, 'AssertionIDRef', ...$this->assertionIdRefs)
             ->texts(XmlNamespace::Assertion, 'AssertionURIRef', ...$this->assertionUriRefs)
-            ->append(...array_map(
-                static fn(Assertion $assertion): \DOMElement => $assertion->toXml($document),
-                $this->assertions,
-            ))
-            ->import(...$this->encryptedAssertions)
+            ->importAll(...$this->assertions)
+            ->importAll(...$this->encryptedAssertions)
             ->node
         ;
     }

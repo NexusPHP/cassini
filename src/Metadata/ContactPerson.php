@@ -70,15 +70,15 @@ final readonly class ContactPerson
         );
     }
 
-    public function toXml(\DOMDocument $document): \DOMElement
+    public function toXml(\DOMNode $parent): \DOMElement
     {
-        return (new ElementBuilder(XmlNamespace::Metadata->element($document, 'ContactPerson')))
+        return ElementBuilder::appendTo($parent, XmlNamespace::Metadata, 'ContactPerson')
             ->attribute('contactType', $this->type)
             ->otherAttributes($this->otherAttributes)
             ->wrap(XmlNamespace::Metadata, 'Extensions', ...$this->extensions)
-            ->texts(XmlNamespace::Metadata, 'Company', $this->company)
-            ->texts(XmlNamespace::Metadata, 'GivenName', $this->givenName)
-            ->texts(XmlNamespace::Metadata, 'SurName', $this->surName)
+            ->text(XmlNamespace::Metadata, 'Company', $this->company)
+            ->text(XmlNamespace::Metadata, 'GivenName', $this->givenName)
+            ->text(XmlNamespace::Metadata, 'SurName', $this->surName)
             ->texts(XmlNamespace::Metadata, 'EmailAddress', ...$this->emailAddresses)
             ->texts(XmlNamespace::Metadata, 'TelephoneNumber', ...$this->telephoneNumbers)
             ->node

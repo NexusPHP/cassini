@@ -16,6 +16,7 @@ namespace Nexus\Cassini\Protocol;
 use Nexus\Cassini\Assertion\NameId;
 use Nexus\Cassini\Exception\XmlException;
 use Nexus\Cassini\Xml\Element;
+use Nexus\Cassini\Xml\ElementBuilder;
 use Nexus\Cassini\Xml\XmlNamespace;
 
 /**
@@ -26,18 +27,18 @@ use Nexus\Cassini\Xml\XmlNamespace;
 final readonly class ManageNameIdRequest extends AbstractMessage
 {
     /**
+     * @param ?string       $newId      New identifier, or `null` to terminate the use of the identifier
      * @param list<Element> $extensions Children of `<samlp:Extensions>`
      */
     public function __construct(
         string $id,
         \DateTimeImmutable $issueInstant,
         public NameId $nameId,
+        public ?string $newId,
         ?NameId $issuer = null,
         ?string $destination = null,
         null|Consent|string $consent = null,
         array $extensions = [],
-        public ?string $newId = null,
-        public bool $terminate = false,
     ) {
         parent::__construct($id, $issueInstant, $issuer, $destination, $consent, $extensions);
     }
@@ -65,20 +66,19 @@ final readonly class ManageNameIdRequest extends AbstractMessage
             ...$header,
             nameId: NameId::fromXml($element->requireChild(XmlNamespace::Assertion, 'NameID')),
             newId: $newId,
-            terminate: $terminate,
         );
     }
 
     #[\Override]
-    public function toXml(\DOMDocument $document): \DOMElement
+    public function toXml(\DOMNode $parent): \DOMElement
     {
-        return $this->buildHeader($document, 'ManageNameIDRequest')
-            ->append(
-                $this->nameId->toXml($document),
-                $this->terminate ? XmlNamespace::Protocol->element($document, 'Terminate') : null,
-            )
-            ->texts(XmlNamespace::Protocol, 'NewID', $this->newId)
-            ->node
-        ;
+        $builder = $this->buildHeader($parent, 'ManageNameIDRequest');
+        $this->nameId->toXml($builder->node);
+
+        if (null === $this->newId) {
+            ElementBuilder::appendTo($builder->node, XmlNamespace::Protocol, 'Terminate');
+        }
+
+        return $builder->text(XmlNamespace::Protocol, 'NewID', $this->newId)->node;
     }
 }

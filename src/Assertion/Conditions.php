@@ -27,6 +27,7 @@ final readonly class Conditions
 {
     /**
      * @param list<AudienceRestriction> $audienceRestrictions
+     * @param list<Element>             $otherConditions      `<saml:Condition>` elements of an extension type
      */
     public function __construct(
         public ?\DateTimeImmutable $notBefore = null,
@@ -34,6 +35,7 @@ final readonly class Conditions
         public array $audienceRestrictions = [],
         public bool $oneTimeUse = false,
         public ?ProxyRestriction $proxyRestriction = null,
+        public array $otherConditions = [],
     ) {
     }
 
@@ -67,18 +69,25 @@ final readonly class Conditions
         );
     }
 
-    public function toXml(\DOMDocument $document): \DOMElement
+    public function toXml(\DOMNode $parent): \DOMElement
     {
-        return (new ElementBuilder(XmlNamespace::Assertion->element($document, 'Conditions')))
+        $conditions = ElementBuilder::appendTo($parent, XmlNamespace::Assertion, 'Conditions')
             ->attribute('NotBefore', $this->notBefore)
             ->attribute('NotOnOrAfter', $this->notOnOrAfter)
-            ->append(...array_map(
-                static fn(AudienceRestriction $restriction): \DOMElement => $restriction->toXml($document),
-                $this->audienceRestrictions,
-            ))
-            ->append($this->oneTimeUse ? XmlNamespace::Assertion->element($document, 'OneTimeUse') : null)
-            ->append($this->proxyRestriction?->toXml($document))
+            ->importAll(...$this->otherConditions)
             ->node
         ;
+
+        foreach ($this->audienceRestrictions as $restriction) {
+            $restriction->toXml($conditions);
+        }
+
+        if ($this->oneTimeUse) {
+            ElementBuilder::appendTo($conditions, XmlNamespace::Assertion, 'OneTimeUse');
+        }
+
+        $this->proxyRestriction?->toXml($conditions);
+
+        return $conditions;
     }
 }

@@ -68,12 +68,12 @@ final readonly class AuthnContext
         );
     }
 
-    public function toXml(\DOMDocument $document): \DOMElement
+    public function toXml(\DOMNode $parent): \DOMElement
     {
-        return (new ElementBuilder(XmlNamespace::Assertion->element($document, 'AuthnContext')))
-            ->texts(XmlNamespace::Assertion, 'AuthnContextClassRef', $this->classRef)
+        return ElementBuilder::appendTo($parent, XmlNamespace::Assertion, 'AuthnContext')
+            ->text(XmlNamespace::Assertion, 'AuthnContextClassRef', $this->classRef)
             ->import($this->declaration)
-            ->texts(XmlNamespace::Assertion, 'AuthnContextDeclRef', $this->declRef)
+            ->text(XmlNamespace::Assertion, 'AuthnContextDeclRef', $this->declRef)
             ->texts(XmlNamespace::Assertion, 'AuthenticatingAuthority', ...$this->authenticatingAuthorities)
             ->node
         ;

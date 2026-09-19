@@ -105,8 +105,8 @@ final class OrganizationTest extends TestCase
     {
         $samples = new Samples();
         $organization = $samples->compact(<<<'XML'
-            <md:Organization xmlns:md="urn:oasis:names:tc:SAML:2.0:metadata" xmlns:ns0="urn:example:attr" ns0:Tier="gold">
-              <md:Extensions xmlns:ext="urn:example:ext">
+            <md:Organization xmlns:md="urn:oasis:names:tc:SAML:2.0:metadata" xmlns:ns8cf3cb13="urn:example:attr" ns8cf3cb13:Tier="gold">
+              <md:Extensions>
                 <ext:Hint xmlns:ext="urn:example:ext">fast</ext:Hint>
               </md:Extensions>
               <md:OrganizationName xml:lang="en">Example</md:OrganizationName>
@@ -117,10 +117,10 @@ final class OrganizationTest extends TestCase
         $contact = $samples->compact(<<<'XML'
             <md:ContactPerson
               xmlns:md="urn:oasis:names:tc:SAML:2.0:metadata"
-              xmlns:ns0="urn:example:attr"
+              xmlns:ns8cf3cb13="urn:example:attr"
               contactType="other"
-              ns0:Tier="gold">
-              <md:Extensions xmlns:ext="urn:example:ext">
+              ns8cf3cb13:Tier="gold">
+              <md:Extensions>
                 <ext:Hint xmlns:ext="urn:example:ext">fast</ext:Hint>
               </md:Extensions>
               <md:Company>Example Inc.</md:Company>
@@ -165,6 +165,14 @@ final class OrganizationTest extends TestCase
         self::assertSame([], $read->otherAttributes);
     }
 
+    public function testOrganizationRejectsRepeatedExtensions(): void
+    {
+        $this->expectException(XmlException::class);
+        $this->expectExceptionMessage('Element <md:Organization> has more than one <md:Extensions> child.');
+
+        Organization::fromXml((new Samples())->element('<md:Organization><md:Extensions/><md:Extensions/></md:Organization>'));
+    }
+
     #[DataProvider('provideContactRejectsCases')]
     public function testContactRejects(string $xml, string $message): void
     {
@@ -179,6 +187,11 @@ final class OrganizationTest extends TestCase
      */
     public static function provideContactRejectsCases(): iterable
     {
+        yield 'repeated extensions' => [
+            '<md:ContactPerson contactType="other"><md:Extensions/><md:Extensions/></md:ContactPerson>',
+            'Element <md:ContactPerson> has more than one <md:Extensions> child.',
+        ];
+
         yield 'missing type' => [
             '<md:ContactPerson/>',
             'Element <md:ContactPerson> is missing the required "contactType" attribute.',

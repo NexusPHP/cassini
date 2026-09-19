@@ -70,49 +70,31 @@ final readonly class AuthnAuthorityDescriptor extends AbstractRoleDescriptor
     public static function fromXml(Element $element): self
     {
         $role = self::readRole($element, 'AuthnAuthorityDescriptor');
-        $authnQueryServices = array_map(
-            Endpoint::fromXml(...),
-            $element->children(XmlNamespace::Metadata, 'AuthnQueryService'),
-        );
-
-        if ([] === $authnQueryServices) {
-            throw new XmlException(\sprintf(
-                'Element <%s> must hold at least one <md:AuthnQueryService>.',
-                $element->node->nodeName,
-            ));
-        }
 
         return new self(
-            $authnQueryServices,
+            array_map(Endpoint::fromXml(...), $element->requireChildren(XmlNamespace::Metadata, 'AuthnQueryService')),
             ...$role,
             assertionIdRequestServices: array_map(
                 Endpoint::fromXml(...),
                 $element->children(XmlNamespace::Metadata, 'AssertionIDRequestService'),
             ),
-            nameIdFormats: array_map(
-                static fn(string $format): NameIdFormat|string => NameIdFormat::tryFrom($format) ?? $format,
-                $element->texts(XmlNamespace::Metadata, 'NameIDFormat'),
-            ),
+            nameIdFormats: $element->enumTexts(XmlNamespace::Metadata, 'NameIDFormat', NameIdFormat::class),
         );
     }
 
     #[\Override]
-    public function toXml(\DOMDocument $document): \DOMElement
+    public function toXml(\DOMNode $parent): \DOMElement
     {
-        return $this->buildRole($document, 'AuthnAuthorityDescriptor')
-            ->append(...array_map(
-                static fn(Endpoint $endpoint): \DOMElement => $endpoint->toXml($document, 'AuthnQueryService'),
-                $this->authnQueryServices,
-            ))
-            ->append(...array_map(
-                static fn(Endpoint $endpoint): \DOMElement => $endpoint->toXml(
-                    $document,
-                    'AssertionIDRequestService',
-                ),
-                $this->assertionIdRequestServices,
-            ))
-            ->texts(XmlNamespace::Metadata, 'NameIDFormat', ...$this->nameIdFormats)
-            ->node
-        ;
+        $builder = $this->buildRole($parent, 'AuthnAuthorityDescriptor');
+
+        foreach ($this->authnQueryServices as $endpoint) {
+            $endpoint->toXml($builder->node, 'AuthnQueryService');
+        }
+
+        foreach ($this->assertionIdRequestServices as $endpoint) {
+            $endpoint->toXml($builder->node, 'AssertionIDRequestService');
+        }
+
+        return $builder->texts(XmlNamespace::Metadata, 'NameIDFormat', ...$this->nameIdFormats)->node;
     }
 }

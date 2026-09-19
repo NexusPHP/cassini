@@ -24,7 +24,7 @@ use Nexus\Cassini\Xml\XmlNamespace;
  *
  * @see https://docs.oasis-open.org/security/saml/v2.0/saml-metadata-2.0-os.pdf SAML metadata §2.2.2
  */
-final readonly class Endpoint
+readonly class Endpoint
 {
     /**
      * @param list<Element>         $content
@@ -53,14 +53,14 @@ final readonly class Endpoint
         );
     }
 
-    public function toXml(\DOMDocument $document, string $localName): \DOMElement
+    public function toXml(\DOMNode $parent, string $localName): \DOMElement
     {
-        return (new ElementBuilder(XmlNamespace::Metadata->element($document, $localName)))
+        return ElementBuilder::appendTo($parent, XmlNamespace::Metadata, $localName)
             ->attribute('Binding', $this->binding)
             ->attribute('Location', $this->location)
             ->attribute('ResponseLocation', $this->responseLocation)
             ->otherAttributes($this->otherAttributes)
-            ->import(...$this->content)
+            ->importAll(...$this->content)
             ->node
         ;
     }

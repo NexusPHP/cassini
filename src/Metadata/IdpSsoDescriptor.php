@@ -29,11 +29,11 @@ final readonly class IdpSsoDescriptor extends AbstractSsoDescriptor
     /**
      * @param non-empty-list<Endpoint>  $singleSignOnServices
      * @param list<KeyDescriptor>       $keyDescriptors
-     * @param list<Endpoint>            $singleLogoutServices
      * @param list<IndexedEndpoint>     $artifactResolutionServices
+     * @param list<Endpoint>            $singleLogoutServices
+     * @param list<Endpoint>            $manageNameIdServices
      * @param list<NameIdFormat|string> $nameIdFormats
      * @param non-empty-list<string>    $protocolSupportEnumeration
-     * @param list<Endpoint>            $manageNameIdServices
      * @param list<Element>             $extensions                 Children of `<md:Extensions>`
      * @param list<ContactPerson>       $contactPersons
      * @param array<string, string>     $otherAttributes            Values keyed by `{namespace}localName`
@@ -45,15 +45,15 @@ final readonly class IdpSsoDescriptor extends AbstractSsoDescriptor
     public function __construct(
         public array $singleSignOnServices,
         array $keyDescriptors = [],
-        array $singleLogoutServices = [],
         array $artifactResolutionServices = [],
+        array $singleLogoutServices = [],
+        array $manageNameIdServices = [],
         array $nameIdFormats = [],
         array $protocolSupportEnumeration = [XmlNamespace::Protocol->value],
         ?string $id = null,
         ?\DateTimeImmutable $validUntil = null,
         ?\DateInterval $cacheDuration = null,
         ?string $errorUrl = null,
-        array $manageNameIdServices = [],
         array $extensions = [],
         ?Organization $organization = null,
         array $contactPersons = [],
@@ -66,15 +66,15 @@ final readonly class IdpSsoDescriptor extends AbstractSsoDescriptor
     ) {
         parent::__construct(
             $keyDescriptors,
-            $singleLogoutServices,
             $artifactResolutionServices,
+            $singleLogoutServices,
+            $manageNameIdServices,
             $nameIdFormats,
             $protocolSupportEnumeration,
             $id,
             $validUntil,
             $cacheDuration,
             $errorUrl,
-            $manageNameIdServices,
             $extensions,
             $organization,
             $contactPersons,
@@ -88,20 +88,12 @@ final readonly class IdpSsoDescriptor extends AbstractSsoDescriptor
     public static function fromXml(Element $element): self
     {
         $role = self::readSsoRole($element, 'IDPSSODescriptor');
-        $singleSignOnServices = array_map(
-            Endpoint::fromXml(...),
-            $element->children(XmlNamespace::Metadata, 'SingleSignOnService'),
-        );
-
-        if ([] === $singleSignOnServices) {
-            throw new XmlException(\sprintf(
-                'Element <%s> must hold at least one <md:SingleSignOnService>.',
-                $element->node->nodeName,
-            ));
-        }
 
         return new self(
-            $singleSignOnServices,
+            array_map(
+                Endpoint::fromXml(...),
+                $element->requireChildren(XmlNamespace::Metadata, 'SingleSignOnService'),
+            ),
             ...$role,
             wantAuthnRequestsSigned: $element->booleanAttribute('WantAuthnRequestsSigned'),
             nameIdMappingServices: array_map(
@@ -121,31 +113,30 @@ final readonly class IdpSsoDescriptor extends AbstractSsoDescriptor
     }
 
     #[\Override]
-    public function toXml(\DOMDocument $document): \DOMElement
+    public function toXml(\DOMNode $parent): \DOMElement
     {
-        return $this->buildSsoRole($document, 'IDPSSODescriptor')
+        $builder = $this->buildSsoRole($parent, 'IDPSSODescriptor')
             ->attribute('WantAuthnRequestsSigned', $this->wantAuthnRequestsSigned)
-            ->append(...array_map(
-                static fn(Endpoint $endpoint): \DOMElement => $endpoint->toXml($document, 'SingleSignOnService'),
-                $this->singleSignOnServices,
-            ))
-            ->append(...array_map(
-                static fn(Endpoint $endpoint): \DOMElement => $endpoint->toXml($document, 'NameIDMappingService'),
-                $this->nameIdMappingServices,
-            ))
-            ->append(...array_map(
-                static fn(Endpoint $endpoint): \DOMElement => $endpoint->toXml(
-                    $document,
-                    'AssertionIDRequestService',
-                ),
-                $this->assertionIdRequestServices,
-            ))
-            ->texts(XmlNamespace::Metadata, 'AttributeProfile', ...$this->attributeProfiles)
-            ->append(...array_map(
-                static fn(Attribute $attribute): \DOMElement => $attribute->toXml($document),
-                $this->attributes,
-            ))
-            ->node
         ;
+
+        foreach ($this->singleSignOnServices as $endpoint) {
+            $endpoint->toXml($builder->node, 'SingleSignOnService');
+        }
+
+        foreach ($this->nameIdMappingServices as $endpoint) {
+            $endpoint->toXml($builder->node, 'NameIDMappingService');
+        }
+
+        foreach ($this->assertionIdRequestServices as $endpoint) {
+            $endpoint->toXml($builder->node, 'AssertionIDRequestService');
+        }
+
+        $builder->texts(XmlNamespace::Metadata, 'AttributeProfile', ...$this->attributeProfiles);
+
+        foreach ($this->attributes as $attribute) {
+            $attribute->toXml($builder->node);
+        }
+
+        return $builder->node;
     }
 }

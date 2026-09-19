@@ -57,11 +57,11 @@ final readonly class NameIdMappingResponse extends AbstractStatusResponse
     }
 
     #[\Override]
-    public function toXml(\DOMDocument $document): \DOMElement
+    public function toXml(\DOMNode $parent): \DOMElement
     {
-        return $this->buildResponseHeader($document, 'NameIDMappingResponse')
-            ->append($this->nameId->toXml($document))
-            ->node
-        ;
+        $response = $this->buildResponseHeader($parent, 'NameIDMappingResponse')->node;
+        $this->nameId->toXml($response);
+
+        return $response;
     }
 }

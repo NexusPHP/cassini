@@ -85,9 +85,9 @@ final readonly class AuthnRequest extends AbstractMessage
     }
 
     #[\Override]
-    public function toXml(\DOMDocument $document): \DOMElement
+    public function toXml(\DOMNode $parent): \DOMElement
     {
-        return $this->buildHeader($document, 'AuthnRequest')
+        $request = $this->buildHeader($parent, 'AuthnRequest')
             ->attribute('ForceAuthn', $this->forceAuthn)
             ->attribute('IsPassive', $this->isPassive)
             ->attribute('ProtocolBinding', $this->protocolBinding)
@@ -95,14 +95,14 @@ final readonly class AuthnRequest extends AbstractMessage
             ->attribute('AssertionConsumerServiceURL', $this->assertionConsumerServiceUrl)
             ->attribute('AttributeConsumingServiceIndex', $this->attributeConsumingServiceIndex)
             ->attribute('ProviderName', $this->providerName)
-            ->append(
-                $this->subject?->toXml($document),
-                $this->nameIdPolicy?->toXml($document),
-                $this->conditions?->toXml($document),
-                $this->requestedAuthnContext?->toXml($document),
-                $this->scoping?->toXml($document),
-            )
             ->node
         ;
+        $this->subject?->toXml($request);
+        $this->nameIdPolicy?->toXml($request);
+        $this->conditions?->toXml($request);
+        $this->requestedAuthnContext?->toXml($request);
+        $this->scoping?->toXml($request);
+
+        return $request;
     }
 }

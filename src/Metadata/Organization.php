@@ -55,9 +55,9 @@ final readonly class Organization
         );
     }
 
-    public function toXml(\DOMDocument $document): \DOMElement
+    public function toXml(\DOMNode $parent): \DOMElement
     {
-        return (new ElementBuilder(XmlNamespace::Metadata->element($document, 'Organization')))
+        return ElementBuilder::appendTo($parent, XmlNamespace::Metadata, 'Organization')
             ->otherAttributes($this->otherAttributes)
             ->wrap(XmlNamespace::Metadata, 'Extensions', ...$this->extensions)
             ->localizedTexts(XmlNamespace::Metadata, 'OrganizationName', $this->names)

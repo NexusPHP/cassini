@@ -75,7 +75,7 @@ final class SubjectTest extends TestCase
 
     public function testToXml(): void
     {
-        $subject = new Subject(new NameId('scott'), [
+        $subject = new Subject(new NameId('scott'), confirmations: [
             new SubjectConfirmation(
                 ConfirmationMethod::Bearer,
                 new SubjectConfirmationData(
@@ -95,17 +95,40 @@ final class SubjectTest extends TestCase
         self::assertSame($samples->compact(self::FULL), $samples->serialize($subject->toXml(new \DOMDocument())));
     }
 
-    public function testEmptySubjectRoundTrips(): void
+    public function testRejectsAnEmptySubject(): void
+    {
+        $this->expectException(XmlException::class);
+        $this->expectExceptionMessage('Element <saml:Subject> must hold an identifier or a <saml:SubjectConfirmation>.');
+
+        Subject::fromXml((new Samples())->element('<saml:Subject/>'));
+    }
+
+    public function testSubjectWithOnlyAnIdentifierIsAccepted(): void
     {
         $samples = new Samples();
-        $xml = $samples->serialize((new Subject())->toXml(new \DOMDocument()));
+        $named = Subject::fromXml($samples->element('<saml:Subject><saml:NameID>scott</saml:NameID></saml:Subject>'));
+        $based = Subject::fromXml($samples->element('<saml:Subject><saml:BaseID/></saml:Subject>'));
 
-        self::assertSame('<saml:Subject xmlns:saml="urn:oasis:names:tc:SAML:2.0:assertion"/>', $xml);
+        self::assertSame('scott', $named->nameId?->value);
+        self::assertSame([], $named->confirmations);
+        self::assertNull($based->nameId);
+        self::assertNotNull($based->baseId);
+    }
 
-        $read = Subject::fromXml($samples->element($xml));
+    public function testSubjectWithOnlyAConfirmationRoundTrips(): void
+    {
+        $samples = new Samples();
+        $xml = $samples->compact(<<<'XML'
+            <saml:Subject xmlns:saml="urn:oasis:names:tc:SAML:2.0:assertion">
+              <saml:SubjectConfirmation Method="urn:oasis:names:tc:SAML:2.0:cm:bearer"/>
+            </saml:Subject>
+            XML);
+        $subject = Subject::fromXml($samples->element($xml));
 
-        self::assertNull($read->nameId);
-        self::assertSame([], $read->confirmations);
+        self::assertNull($subject->nameId);
+        self::assertNull($subject->baseId);
+        self::assertCount(1, $subject->confirmations);
+        self::assertSame($xml, $samples->serialize($subject->toXml(new \DOMDocument())));
     }
 
     public function testEmptyConfirmationDataRoundTrips(): void
@@ -220,20 +243,15 @@ final class SubjectTest extends TestCase
                 xmlns:ext="urn:example:ext"
                 xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
                 xsi:type="ext:CardId">42</saml:BaseID>
-              <saml:SubjectConfirmation
-                xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
-                xmlns:ns0="urn:example:ext"
-                xmlns:ds="http://www.w3.org/2000/09/xmldsig#"
-                Method="urn:oasis:names:tc:SAML:2.0:cm:holder-of-key">
+              <saml:SubjectConfirmation Method="urn:oasis:names:tc:SAML:2.0:cm:holder-of-key">
                 <saml:BaseID
                   xmlns:ext="urn:example:ext"
                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
                   xsi:type="ext:CardId">43</saml:BaseID>
                 <saml:SubjectConfirmationData
-                  xmlns:ns0="urn:example:ext"
-                  xmlns:ds="http://www.w3.org/2000/09/xmldsig#"
+                  xmlns:ns846177da="urn:example:ext"
                   Recipient="https://sp.example.com/acs"
-                  ns0:Channel="tls">
+                  ns846177da:Channel="tls">
                   <ds:KeyInfo xmlns:ds="http://www.w3.org/2000/09/xmldsig#">
                     <ds:KeyName>sp-key</ds:KeyName>
                   </ds:KeyInfo>

@@ -44,15 +44,9 @@ final readonly class EncryptionMethod
      */
     public static function fromXml(Element $element): self
     {
-        $keySize = $element->singleChild(XmlNamespace::Encryption, 'KeySize')?->requireText();
-
-        if (null !== $keySize && preg_match('/\A\d{1,9}\z/', $keySize) !== 1) {
-            throw new XmlException(\sprintf('Key size "%s" is not a valid non-negative integer.', $keySize));
-        }
-
         return new self(
             $element->requireAttribute('Algorithm'),
-            null === $keySize ? null : (int) $keySize,
+            $element->singleChild(XmlNamespace::Encryption, 'KeySize')?->integer(),
             $element->singleChild(XmlNamespace::Encryption, 'OAEPparams')?->requireText(),
             array_values(array_filter(
                 $element->childElements(),
@@ -61,13 +55,13 @@ final readonly class EncryptionMethod
         );
     }
 
-    public function toXml(\DOMDocument $document): \DOMElement
+    public function toXml(\DOMNode $parent): \DOMElement
     {
-        return (new ElementBuilder(XmlNamespace::Metadata->element($document, 'EncryptionMethod')))
+        return ElementBuilder::appendTo($parent, XmlNamespace::Metadata, 'EncryptionMethod')
             ->attribute('Algorithm', $this->algorithm)
-            ->texts(XmlNamespace::Encryption, 'KeySize', null === $this->keySize ? null : (string) $this->keySize)
-            ->texts(XmlNamespace::Encryption, 'OAEPparams', $this->oaepParams)
-            ->import(...$this->others)
+            ->text(XmlNamespace::Encryption, 'KeySize', null === $this->keySize ? null : (string) $this->keySize)
+            ->text(XmlNamespace::Encryption, 'OAEPparams', $this->oaepParams)
+            ->importAll(...$this->others)
             ->node
         ;
     }

@@ -56,18 +56,20 @@ final readonly class AttributeConsumingService
         );
     }
 
-    public function toXml(\DOMDocument $document): \DOMElement
+    public function toXml(\DOMNode $parent): \DOMElement
     {
-        return (new ElementBuilder(XmlNamespace::Metadata->element($document, 'AttributeConsumingService')))
+        $service = ElementBuilder::appendTo($parent, XmlNamespace::Metadata, 'AttributeConsumingService')
             ->attribute('index', $this->index)
             ->attribute('isDefault', $this->isDefault)
             ->localizedTexts(XmlNamespace::Metadata, 'ServiceName', $this->names)
             ->localizedTexts(XmlNamespace::Metadata, 'ServiceDescription', $this->descriptions)
-            ->append(...array_map(
-                static fn(RequestedAttribute $attribute): \DOMElement => $attribute->toXml($document),
-                $this->requestedAttributes,
-            ))
             ->node
         ;
+
+        foreach ($this->requestedAttributes as $attribute) {
+            $attribute->toXml($service);
+        }
+
+        return $service;
     }
 }

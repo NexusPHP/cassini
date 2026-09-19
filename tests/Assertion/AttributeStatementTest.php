@@ -21,6 +21,7 @@ use Nexus\Cassini\Tests\Fixtures\Samples;
 use Nexus\Cassini\Xml\Element;
 use Nexus\Cassini\Xml\XmlNamespace;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -155,9 +156,9 @@ final class AttributeStatementTest extends TestCase
         $xml = $samples->compact(<<<'XML'
             <saml:Attribute
               xmlns:saml="urn:oasis:names:tc:SAML:2.0:assertion"
-              xmlns:ns0="urn:oasis:names:tc:SAML:2.0:profiles:attribute:X500"
+              xmlns:nsc7d232a4="urn:oasis:names:tc:SAML:2.0:profiles:attribute:X500"
               Name="urn:oid:2.5.4.42"
-              ns0:Encoding="LDAP">
+              nsc7d232a4:Encoding="LDAP">
               <saml:AttributeValue>Scott</saml:AttributeValue>
             </saml:Attribute>
             XML);
@@ -208,7 +209,8 @@ final class AttributeStatementTest extends TestCase
 
         self::assertInstanceOf(Element::class, $value);
         self::assertSame('urn:example:outer', $value->node->lookupNamespaceURI('outer'));
-        self::assertSame('urn:example:second', $value->node->lookupNamespaceURI('second'));
+        self::assertNull($value->node->lookupNamespaceURI('second'));
+        self::assertSame('urn:example:second', $value->childElements()[2]->node->lookupNamespaceURI('second'));
     }
 
     public function testAttributeRequiresName(): void
@@ -225,5 +227,44 @@ final class AttributeStatementTest extends TestCase
         $this->expectExceptionMessage('Child <saml:EncryptedAttribute> of <saml:AttributeStatement> must be decrypted first.');
 
         AttributeStatement::fromXml((new Samples())->element('<saml:AttributeStatement><saml:EncryptedAttribute/></saml:AttributeStatement>'));
+    }
+
+    public function testRejectsAStatementWithoutAnAttribute(): void
+    {
+        $this->expectException(XmlException::class);
+        $this->expectExceptionMessage('Element <saml:AttributeStatement> must hold at least one <saml:Attribute>.');
+
+        AttributeStatement::fromXml((new Samples())->element('<saml:AttributeStatement/>'));
+    }
+
+    #[DataProvider('provideRejectsANilValueWithContentCases')]
+    public function testRejectsANilValueWithContent(string $value): void
+    {
+        $this->expectException(XmlException::class);
+        $this->expectExceptionMessage('Element <saml:AttributeValue> is nil and must be empty.');
+
+        Attribute::fromXml((new Samples())->element(\sprintf('<saml:Attribute Name="role">%s</saml:Attribute>', $value)));
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function provideRejectsANilValueWithContentCases(): iterable
+    {
+        yield 'text' => ['<saml:AttributeValue xsi:nil="true">admin</saml:AttributeValue>'];
+
+        yield 'white space' => ['<saml:AttributeValue xsi:nil="1"> </saml:AttributeValue>'];
+
+        yield 'element' => ['<saml:AttributeValue xsi:nil="true"><saml:NameID>admin</saml:NameID></saml:AttributeValue>'];
+    }
+
+    public function testAnAttributeOfTheAssertionNamespaceIsNotKept(): void
+    {
+        $attribute = Attribute::fromXml((new Samples())->element(
+            '<saml:Attribute Name="role" saml:Name="shadow" xmlns:x="urn:x" x:Level="1"/>',
+        ));
+
+        self::assertSame('role', $attribute->name);
+        self::assertSame(['{urn:x}Level' => '1'], $attribute->otherAttributes);
     }
 }

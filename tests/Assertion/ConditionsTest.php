@@ -112,6 +112,30 @@ final class ConditionsTest extends TestCase
         self::assertSame([], $read->audiences);
     }
 
+    public function testConditionsOfAnExtensionTypeAreWrittenFirst(): void
+    {
+        $samples = new Samples();
+        $conditions = new Conditions(
+            oneTimeUse: true,
+            otherConditions: [
+                $samples->element(
+                    '<saml:Condition xmlns:ext="urn:example:ext" xsi:type="ext:Geo">EU</saml:Condition>',
+                ),
+            ],
+        );
+
+        self::assertSame($samples->compact(<<<'XML'
+            <saml:Conditions xmlns:saml="urn:oasis:names:tc:SAML:2.0:assertion">
+              <saml:Condition
+                xmlns:ext="urn:example:ext"
+                xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                xsi:type="ext:Geo">EU</saml:Condition>
+              <saml:OneTimeUse/>
+            </saml:Conditions>
+            XML), $samples->serialize($conditions->toXml(new \DOMDocument())));
+        self::assertSame([], (new Conditions())->otherConditions);
+    }
+
     #[DataProvider('provideRejectsConditionsItDoesNotUnderstandCases')]
     public function testRejectsConditionsItDoesNotUnderstand(string $xml, string $message): void
     {
@@ -155,7 +179,7 @@ final class ConditionsTest extends TestCase
     public function testAudienceRestrictionRequiresAnAudience(): void
     {
         $this->expectException(XmlException::class);
-        $this->expectExceptionMessage('Element <saml:AudienceRestriction> must name at least one audience.');
+        $this->expectExceptionMessage('Element <saml:AudienceRestriction> must hold at least one <saml:Audience>.');
 
         AudienceRestriction::fromXml((new Samples())->element('<saml:AudienceRestriction/>'));
     }

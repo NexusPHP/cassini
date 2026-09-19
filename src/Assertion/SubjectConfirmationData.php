@@ -57,16 +57,16 @@ final readonly class SubjectConfirmationData
         );
     }
 
-    public function toXml(\DOMDocument $document): \DOMElement
+    public function toXml(\DOMNode $parent): \DOMElement
     {
-        return (new ElementBuilder(XmlNamespace::Assertion->element($document, 'SubjectConfirmationData')))
+        return ElementBuilder::appendTo($parent, XmlNamespace::Assertion, 'SubjectConfirmationData')
             ->attribute('NotBefore', $this->notBefore)
             ->attribute('NotOnOrAfter', $this->notOnOrAfter)
             ->attribute('Recipient', $this->recipient)
             ->attribute('InResponseTo', $this->inResponseTo)
             ->attribute('Address', $this->address)
             ->otherAttributes($this->otherAttributes)
-            ->import(...$this->content)
+            ->importAll(...$this->content)
             ->node
         ;
     }

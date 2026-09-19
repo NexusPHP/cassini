@@ -39,9 +39,9 @@ final readonly class Action
         return new self($element->requireText(), $element->requireEnumAttribute('Namespace', ActionNamespace::class));
     }
 
-    public function toXml(\DOMDocument $document): \DOMElement
+    public function toXml(\DOMNode $parent): \DOMElement
     {
-        return (new ElementBuilder(XmlNamespace::Assertion->element($document, 'Action', $this->value)))
+        return ElementBuilder::appendTo($parent, XmlNamespace::Assertion, 'Action', $this->value)
             ->attribute('Namespace', $this->namespace)
             ->node
         ;

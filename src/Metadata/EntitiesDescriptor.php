@@ -75,24 +75,22 @@ final readonly class EntitiesDescriptor
         return $matches[0] ?? null;
     }
 
-    public function toXml(\DOMDocument $document): \DOMElement
+    public function toXml(\DOMNode $parent): \DOMElement
     {
-        return (new ElementBuilder(XmlNamespace::Metadata->element($document, 'EntitiesDescriptor')))
+        $group = ElementBuilder::appendTo($parent, XmlNamespace::Metadata, 'EntitiesDescriptor')
             ->attribute('ID', $this->id)
             ->attribute('validUntil', $this->validUntil)
             ->attribute('cacheDuration', $this->cacheDuration)
             ->attribute('Name', $this->name)
             ->wrap(XmlNamespace::Metadata, 'Extensions', ...$this->extensions)
-            ->append(...array_map(
-                static fn(EntityDescriptor $entity): \DOMElement => $entity->toXml($document),
-                $this->entities,
-            ))
-            ->append(...array_map(
-                static fn(self $group): \DOMElement => $group->toXml($document),
-                $this->groups,
-            ))
             ->node
         ;
+
+        foreach ([...$this->entities, ...$this->groups] as $member) {
+            $member->toXml($group);
+        }
+
+        return $group;
     }
 
     /**

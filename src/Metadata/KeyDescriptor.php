@@ -21,21 +21,22 @@ use Nexus\Cassini\Xml\ElementBuilder;
 use Nexus\Cassini\Xml\XmlNamespace;
 
 /**
- * Certificates a role publishes for signing, for encryption, or for both when no use is given,
- * where each certificate is the first of its `<ds:X509Data>` and the rest of a published chain is not kept.
+ * Key that a role publishes for signing, for encryption, or for both when no use is given.
  *
  * @see https://docs.oasis-open.org/security/saml/v2.0/saml-metadata-2.0-os.pdf SAML metadata §2.4.1.1
  */
 final readonly class KeyDescriptor
 {
     /**
-     * @param list<Certificate>      $certificates
+     * @param list<Certificate>      $certificates      First certificate of each `<ds:X509Data>`
      * @param list<EncryptionMethod> $encryptionMethods
+     * @param ?Element               $keyInfo           `<ds:KeyInfo>` element, written in place of the certificates
      */
     public function __construct(
         public array $certificates,
         public ?KeyUse $use = null,
         public array $encryptionMethods = [],
+        public ?Element $keyInfo = null,
     ) {
     }
 
@@ -68,6 +69,7 @@ final readonly class KeyDescriptor
                 \sprintf('Key use "%s" is not defined by SAML 2.0.', $use),
             ),
             array_map(EncryptionMethod::fromXml(...), $element->children(XmlNamespace::Metadata, 'EncryptionMethod')),
+            $keyInfo,
         );
     }
 
@@ -76,25 +78,28 @@ final readonly class KeyDescriptor
         return null === $this->use || $use === $this->use;
     }
 
-    public function toXml(\DOMDocument $document): \DOMElement
+    public function toXml(\DOMNode $parent): \DOMElement
     {
-        $keyInfo = new ElementBuilder(XmlNamespace::Signature->element($document, 'KeyInfo'));
-
-        foreach ($this->certificates as $certificate) {
-            $data = (new ElementBuilder(XmlNamespace::Signature->element($document, 'X509Data')))
-                ->texts(XmlNamespace::Signature, 'X509Certificate', $certificate->toBase64())
-            ;
-            $keyInfo->append($data->node);
-        }
-
-        return (new ElementBuilder(XmlNamespace::Metadata->element($document, 'KeyDescriptor')))
+        $descriptor = ElementBuilder::appendTo($parent, XmlNamespace::Metadata, 'KeyDescriptor')
             ->attribute('use', $this->use)
-            ->append($keyInfo->node)
-            ->append(...array_map(
-                static fn(EncryptionMethod $method): \DOMElement => $method->toXml($document),
-                $this->encryptionMethods,
-            ))
+            ->import($this->keyInfo)
             ->node
         ;
+
+        if (null === $this->keyInfo) {
+            $keyInfo = ElementBuilder::appendTo($descriptor, XmlNamespace::Signature, 'KeyInfo')->node;
+
+            foreach ($this->certificates as $certificate) {
+                ElementBuilder::appendTo($keyInfo, XmlNamespace::Signature, 'X509Data')
+                    ->text(XmlNamespace::Signature, 'X509Certificate', $certificate->toBase64())
+                ;
+            }
+        }
+
+        foreach ($this->encryptionMethods as $method) {
+            $method->toXml($descriptor);
+        }
+
+        return $descriptor;
     }
 }

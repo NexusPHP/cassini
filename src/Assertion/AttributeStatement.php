@@ -26,7 +26,7 @@ use Nexus\Cassini\Xml\XmlNamespace;
 final readonly class AttributeStatement
 {
     /**
-     * @param list<Attribute> $attributes
+     * @param non-empty-list<Attribute> $attributes
      */
     public function __construct(public array $attributes)
     {
@@ -39,17 +39,20 @@ final readonly class AttributeStatement
     {
         $element->forbidChild(XmlNamespace::Assertion, 'EncryptedAttribute', 'must be decrypted first');
 
-        return new self(array_map(Attribute::fromXml(...), $element->children(XmlNamespace::Assertion, 'Attribute')));
+        return new self(array_map(
+            Attribute::fromXml(...),
+            $element->requireChildren(XmlNamespace::Assertion, 'Attribute'),
+        ));
     }
 
-    public function toXml(\DOMDocument $document): \DOMElement
+    public function toXml(\DOMNode $parent): \DOMElement
     {
-        return (new ElementBuilder(XmlNamespace::Assertion->element($document, 'AttributeStatement')))
-            ->append(...array_map(
-                static fn(Attribute $attribute): \DOMElement => $attribute->toXml($document),
-                $this->attributes,
-            ))
-            ->node
-        ;
+        $statement = ElementBuilder::appendTo($parent, XmlNamespace::Assertion, 'AttributeStatement')->node;
+
+        foreach ($this->attributes as $attribute) {
+            $attribute->toXml($statement);
+        }
+
+        return $statement;
     }
 }

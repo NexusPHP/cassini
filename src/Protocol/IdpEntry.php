@@ -44,9 +44,9 @@ final readonly class IdpEntry
         );
     }
 
-    public function toXml(\DOMDocument $document): \DOMElement
+    public function toXml(\DOMNode $parent): \DOMElement
     {
-        return (new ElementBuilder(XmlNamespace::Protocol->element($document, 'IDPEntry')))
+        return ElementBuilder::appendTo($parent, XmlNamespace::Protocol, 'IDPEntry')
             ->attribute('ProviderID', $this->providerId)
             ->attribute('Name', $this->name)
             ->attribute('Loc', $this->location)

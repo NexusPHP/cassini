@@ -49,13 +49,13 @@ final readonly class Scoping
         );
     }
 
-    public function toXml(\DOMDocument $document): \DOMElement
+    public function toXml(\DOMNode $parent): \DOMElement
     {
-        return (new ElementBuilder(XmlNamespace::Protocol->element($document, 'Scoping')))
+        $builder = ElementBuilder::appendTo($parent, XmlNamespace::Protocol, 'Scoping')
             ->attribute('ProxyCount', $this->proxyCount)
-            ->append($this->idpList?->toXml($document))
-            ->texts(XmlNamespace::Protocol, 'RequesterID', ...$this->requesterIds)
-            ->node
         ;
+        $this->idpList?->toXml($builder->node);
+
+        return $builder->texts(XmlNamespace::Protocol, 'RequesterID', ...$this->requesterIds)->node;
     }
 }

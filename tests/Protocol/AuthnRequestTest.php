@@ -63,7 +63,7 @@ final class AuthnRequestTest extends TestCase
           AttributeConsumingServiceIndex="2"
           ProviderName="Example SP">
           <saml:Issuer>https://sp.example.com</saml:Issuer>
-          <samlp:Extensions xmlns:ext="urn:example:ext">
+          <samlp:Extensions>
             <ext:Hint xmlns:ext="urn:example:ext">fast</ext:Hint>
           </samlp:Extensions>
           <saml:Subject>
@@ -75,10 +75,8 @@ final class AuthnRequestTest extends TestCase
             AllowCreate="true"/>
           <saml:Conditions NotOnOrAfter="2026-09-15T12:05:00Z"/>
           <samlp:RequestedAuthnContext Comparison="minimum">
-            <saml:AuthnContextClassRef
-              xmlns:saml="urn:oasis:names:tc:SAML:2.0:assertion">urn:oasis:names:tc:SAML:2.0:ac:classes:PasswordProtectedTransport</saml:AuthnContextClassRef>
-            <saml:AuthnContextClassRef
-              xmlns:saml="urn:oasis:names:tc:SAML:2.0:assertion">urn:example:custom-class</saml:AuthnContextClassRef>
+            <saml:AuthnContextClassRef>urn:oasis:names:tc:SAML:2.0:ac:classes:PasswordProtectedTransport</saml:AuthnContextClassRef>
+            <saml:AuthnContextClassRef>urn:example:custom-class</saml:AuthnContextClassRef>
           </samlp:RequestedAuthnContext>
           <samlp:Scoping ProxyCount="2">
             <samlp:IDPList>
@@ -378,6 +376,18 @@ final class AuthnRequestTest extends TestCase
         yield 'entry without a provider' => [
             '<samlp:Scoping><samlp:IDPList><samlp:IDPEntry/></samlp:IDPList></samlp:Scoping>',
             'Element <samlp:IDPEntry> is missing the required "ProviderID" attribute.',
+        ];
+
+        yield 'blank complete list location' => [
+            <<<'XML'
+                <samlp:Scoping>
+                  <samlp:IDPList>
+                    <samlp:IDPEntry ProviderID="urn:a"/>
+                    <samlp:GetComplete> </samlp:GetComplete>
+                  </samlp:IDPList>
+                </samlp:Scoping>
+                XML,
+            'Element <samlp:GetComplete> must not be empty.',
         ];
 
         yield 'repeated complete list location' => [

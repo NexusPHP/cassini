@@ -49,7 +49,7 @@ final class ResponseTest extends TestCase
           Consent="urn:oasis:names:tc:SAML:2.0:consent:prior"
           InResponseTo="_request-1">
           <saml:Issuer>https://idp.example.com</saml:Issuer>
-          <samlp:Extensions xmlns:ext="urn:example:ext">
+          <samlp:Extensions>
             <ext:Hint xmlns:ext="urn:example:ext">fast</ext:Hint>
           </samlp:Extensions>
           <samlp:Status>

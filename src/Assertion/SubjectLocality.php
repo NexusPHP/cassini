@@ -35,9 +35,9 @@ final readonly class SubjectLocality
         return new self($element->attribute('Address'), $element->attribute('DNSName'));
     }
 
-    public function toXml(\DOMDocument $document): \DOMElement
+    public function toXml(\DOMNode $parent): \DOMElement
     {
-        return (new ElementBuilder(XmlNamespace::Assertion->element($document, 'SubjectLocality')))
+        return ElementBuilder::appendTo($parent, XmlNamespace::Assertion, 'SubjectLocality')
             ->attribute('Address', $this->address)
             ->attribute('DNSName', $this->dnsName)
             ->node

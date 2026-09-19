@@ -32,8 +32,8 @@ final readonly class LogoutResponse extends AbstractStatusResponse
     }
 
     #[\Override]
-    public function toXml(\DOMDocument $document): \DOMElement
+    public function toXml(\DOMNode $parent): \DOMElement
     {
-        return $this->buildResponseHeader($document, 'LogoutResponse')->node;
+        return $this->buildResponseHeader($parent, 'LogoutResponse')->node;
     }
 }

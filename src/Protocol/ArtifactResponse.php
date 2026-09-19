@@ -48,21 +48,37 @@ final readonly class ArtifactResponse extends AbstractStatusResponse
     public static function fromXml(Element $element): self
     {
         $header = self::readResponseHeader($element, 'ArtifactResponse');
-        $message = $element->requireChild(XmlNamespace::Protocol, 'Status')->node->nextElementSibling;
+        $status = $element->requireChild(XmlNamespace::Protocol, 'Status');
+        $messages = array_values(array_filter(
+            $element->childElements(),
+            static fn(Element $child): bool => ! $child->is(XmlNamespace::Assertion, 'Issuer')
+                && ! $child->is(XmlNamespace::Signature, 'Signature')
+                && ! $child->is(XmlNamespace::Protocol, 'Extensions')
+                && ! $child->is(XmlNamespace::Protocol, 'Status'),
+        ));
 
-        if (null !== $message?->nextElementSibling) {
+        if (\count($messages) > 1) {
             throw new XmlException(\sprintf(
                 'Element <%s> must hold no more than one protocol message.',
                 $element->node->nodeName,
             ));
         }
 
-        return new self(...$header, message: null === $message ? null : new Element($message));
+        $next = $status->node->nextElementSibling;
+
+        if ([] !== $messages && (null === $next || ! $messages[0]->node->isSameNode($next))) {
+            throw new XmlException(\sprintf(
+                'The protocol message of <%s> must follow its <samlp:Status>.',
+                $element->node->nodeName,
+            ));
+        }
+
+        return new self(...$header, message: $messages[0] ?? null);
     }
 
     #[\Override]
-    public function toXml(\DOMDocument $document): \DOMElement
+    public function toXml(\DOMNode $parent): \DOMElement
     {
-        return $this->buildResponseHeader($document, 'ArtifactResponse')->import($this->message)->node;
+        return $this->buildResponseHeader($parent, 'ArtifactResponse')->import($this->message)->node;
     }
 }

@@ -431,6 +431,114 @@ final class ElementTest extends TestCase
         yield 'trailing newline' => ["abc\n", false];
     }
 
+    #[DataProvider('provideIntegerCases')]
+    public function testInteger(string $text, ?int $expected): void
+    {
+        $element = (new Samples())->element(\sprintf('<saml:Size>%s</saml:Size>', $text));
+
+        if (null === $expected) {
+            $this->expectException(XmlException::class);
+            $this->expectExceptionMessage('Element <saml:Size> does not contain a valid non-negative integer.');
+        }
+
+        self::assertSame($expected, $element->integer());
+    }
+
+    /**
+     * @return iterable<string, array{string, ?int}>
+     */
+    public static function provideIntegerCases(): iterable
+    {
+        yield 'zero' => ['0', 0];
+
+        yield 'nine digits' => ['123456789', 123456789];
+
+        yield 'leading zero' => ['0256', 256];
+
+        yield 'white space around' => [" \t\r\n256 \n", 256];
+
+        yield 'comment inside' => ['2<!-- c -->56', 256];
+
+        yield 'empty' => ['', null];
+
+        yield 'only white space' => [' ', null];
+
+        yield 'ten digits' => ['1234567890', null];
+
+        yield 'sign' => ['+256', null];
+
+        yield 'negative' => ['-1', null];
+
+        yield 'fraction' => ['2.5', null];
+
+        yield 'space inside' => ['2 56', null];
+
+        yield 'word' => ['large', null];
+
+        yield 'no-break space around' => ["\u{A0}256", null];
+    }
+
+    public function testRequireChildren(): void
+    {
+        $samples = new Samples();
+        $element = $samples->element('<saml:List><saml:Item>a</saml:Item><samlp:Item>x</samlp:Item><saml:Item>b</saml:Item></saml:List>');
+
+        self::assertSame(
+            ['a', 'b'],
+            array_map(
+                static fn(Element $item): string => $item->text(),
+                $element->requireChildren(XmlNamespace::Assertion, 'Item'),
+            ),
+        );
+        self::assertSame(['a', 'b'], $element->requireTexts(XmlNamespace::Assertion, 'Item'));
+
+        $this->expectException(XmlException::class);
+        $this->expectExceptionMessage('Element <saml:List> must hold at least one <md:Item>.');
+
+        $element->requireChildren(XmlNamespace::Metadata, 'Item');
+    }
+
+    public function testRequireTextsRejectsNoChildAndABlankChild(): void
+    {
+        $samples = new Samples();
+
+        try {
+            $samples->element('<saml:List/>')->requireTexts(XmlNamespace::Assertion, 'Item');
+            self::fail('An empty list was accepted.');
+        } catch (XmlException $e) {
+            self::assertSame('Element <saml:List> must hold at least one <saml:Item>.', $e->getMessage());
+        }
+
+        $this->expectException(XmlException::class);
+        $this->expectExceptionMessage('Element <saml:Item> must not be empty.');
+
+        $samples->element('<saml:List><saml:Item> </saml:Item></saml:List>')->requireTexts(XmlNamespace::Assertion, 'Item');
+    }
+
+    public function testEnumTexts(): void
+    {
+        $samples = new Samples();
+        $element = $samples->element(<<<'XML'
+            <saml:List>
+              <saml:Item>http://www.w3.org/2001/04/xmlenc#sha256</saml:Item>
+              <saml:Item>urn:example:custom</saml:Item>
+            </saml:List>
+            XML);
+
+        self::assertSame(
+            [DigestAlgorithm::Sha256, 'urn:example:custom'],
+            $element->enumTexts(XmlNamespace::Assertion, 'Item', DigestAlgorithm::class),
+        );
+        self::assertSame([], $element->enumTexts(XmlNamespace::Metadata, 'Item', DigestAlgorithm::class));
+
+        $this->expectException(XmlException::class);
+        $this->expectExceptionMessage('Element <saml:Item> must not be empty.');
+
+        $samples->element('<saml:List><saml:Item/></saml:List>')
+            ->enumTexts(XmlNamespace::Assertion, 'Item', DigestAlgorithm::class)
+        ;
+    }
+
     public function testBase64IgnoresWhitespaceAndComments(): void
     {
         self::assertSame('ABCDEF', $this->root->requireChild(XmlNamespace::Assertion, 'Value')->base64());

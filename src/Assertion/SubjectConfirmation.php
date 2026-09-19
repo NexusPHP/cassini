@@ -55,13 +55,16 @@ final readonly class SubjectConfirmation
         );
     }
 
-    public function toXml(\DOMDocument $document): \DOMElement
+    public function toXml(\DOMNode $parent): \DOMElement
     {
-        return (new ElementBuilder(XmlNamespace::Assertion->element($document, 'SubjectConfirmation')))
+        $confirmation = ElementBuilder::appendTo($parent, XmlNamespace::Assertion, 'SubjectConfirmation')
             ->attribute('Method', $this->method)
             ->import($this->baseId)
-            ->append($this->nameId?->toXml($document), $this->data?->toXml($document))
             ->node
         ;
+        $this->nameId?->toXml($confirmation);
+        $this->data?->toXml($confirmation);
+
+        return $confirmation;
     }
 }
