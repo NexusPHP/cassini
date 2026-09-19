@@ -63,6 +63,26 @@ The library has two protections:
 
 If you permit AES-CBC, show the same error to the sender for each failure. Do not send the exception message to the browser.
 
+## Messages in a query string
+
+The HTTP-Redirect binding does not put an XML signature in the query string. The sender signs the query string, and URL encoding has more than one correct form for the same value. If the receiver encodes the values again, the result can be different from the text that the sender signed.
+
+`HttpRedirectBinding` reads the query string that the server received and keeps each value as it arrived. It reads the `QUERY_STRING` server parameter before the URI, because a PSR-7 URI can encode some characters again. `RedirectSignature` verifies those values in the sequence that the specification gives.
+
+A query string can contain the same parameter two times. If one component verifies the first value and a different component uses the second, an attacker can put a changed message after a signed one. `decode()` refuses a repeated binding parameter.
+
+PHP reads an encoded name, a name with a space before it, and a name with an array suffix as the same parameter. `decode()` refuses a binding parameter with such a name, so that PHP and the binding cannot read different values.
+
+A message that kept its XML signature is a sign of a message that was made for a different binding. An attacker can send a signed HTTP-POST message again through HTTP-Redirect, without a query signature. `decode()` refuses a message that has a `<ds:Signature>` child.
+
+A small compressed message can inflate to a very large document, and the XML parser uses much processor time for some large documents. The default size limit of the binding is 256 KiB, because the message must go into a URL. `decode()` refuses a message that inflates to more than the limit.
+
+The exception messages of `decode()` do not contain the values of `SAMLEncoding` and `SigAlg`. An attacker controls these values, and they can contain line breaks that make false lines in a log.
+
+`encode()` refuses a destination that is not an absolute `http` or `https` URL, or that has a fragment. A user agent does not send a fragment to the server, and a destination can come from the metadata of a peer.
+
+`decode()` does not verify the signature, because the trusted keys depend on the issuer of the message. A message with no `querySignature` has no signed query string.
+
 ## What the library does not do
 
 The models give the structure of a message. The library does not examine these items:

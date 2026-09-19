@@ -13,7 +13,8 @@ Cassini is a SAML 2.0 library for service providers and identity providers.
 
 ## Requirements
 
-- PHP 8.3+ with `ext-dom`, `ext-libxml` and `ext-openssl`
+- PHP 8.3+ with `ext-dom`, `ext-libxml`, `ext-openssl` and `ext-zlib`
+- A PSR-7 and PSR-17 implementation, such as `nyholm/psr7`, to use the bindings
 - Composer
 
 ## Installation

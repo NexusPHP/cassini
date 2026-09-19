@@ -10,7 +10,8 @@ ExceptionInterface (extends Throwable)
 │   ├── SignatureException
 │   ├── EncryptionException
 │   └── UnsupportedAlgorithmException
-└── CredentialException (extends RuntimeException)
+├── CredentialException (extends RuntimeException)
+└── BindingException (extends RuntimeException)
 ```
 
 | Exception | Condition |
@@ -20,3 +21,4 @@ ExceptionInterface (extends Throwable)
 | `EncryptionException` | The library cannot encrypt or decrypt the data. |
 | `UnsupportedAlgorithmException` | The library does not support the algorithm, or the active policy does not permit it. |
 | `CredentialException` | OpenSSL cannot read or use a key or a certificate. |
+| `BindingException` | A binding cannot send the message, or the HTTP message does not obey the rules of the binding. |

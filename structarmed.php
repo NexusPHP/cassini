@@ -22,6 +22,7 @@ return Architecture::define()
     ->layer('Assertion', 'src/Assertion/')
     ->layer('Protocol', 'src/Protocol/')
     ->layer('Metadata', 'src/Metadata/')
+    ->layer('Binding', 'src/Binding/')
     ->ruleset([
         'Exception' => [],
         'Credential' => ['Exception', 'Xml'],
@@ -29,6 +30,7 @@ return Architecture::define()
         'Assertion' => ['Exception', 'Xml'],
         'Protocol' => ['Exception', 'Xml', 'Assertion'],
         'Metadata' => ['Exception', 'Xml', 'Credential', 'Assertion', 'Protocol'],
+        'Binding' => ['Exception', 'Xml', 'Credential', 'Protocol'],
     ])
     ->skipPathsForRuleset(['*tests*'])
     ->cacheDirectory('build/structarmed')
