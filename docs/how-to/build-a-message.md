@@ -1,6 +1,6 @@
 # Build a message
 
-Each model has a `toXml()` method. The method makes a `DOMElement` for the document that you give. It does not attach the element to the document.
+Each model has a `toXml()` method. The method appends the element of the model to the parent that you give, and returns the element. The parent is an empty `DOMDocument`, or a `DOMElement` such as a SOAP body.
 
 ## Build an authentication request
 
@@ -28,7 +28,9 @@ $request = new AuthnRequest(
 );
 
 $document = new DOMDocument();
-$document->appendChild($request->toXml($document));
+$root = $request->toXml($document);
+
+$xml = $document->saveXML();
 ```
 
 The `id` value must start with a letter or an underscore, because it is an XML identifier.
@@ -60,7 +62,7 @@ $assertion = new Assertion(
     issuer: $issuer,
     subject: new Subject(
         new NameId('f81d4fae7dec', NameIdFormat::Persistent),
-        [new SubjectConfirmation(
+        confirmations: [new SubjectConfirmation(
             ConfirmationMethod::Bearer,
             new SubjectConfirmationData(notOnOrAfter: $expiry, recipient: 'https://sp.example.com/acs', inResponseTo: $requestId),
         )],

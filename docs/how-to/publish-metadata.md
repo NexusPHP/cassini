@@ -44,7 +44,6 @@ $entity = new EntityDescriptor(
 
 $document = new DOMDocument();
 $root = $entity->toXml($document);
-$document->appendChild($root);
 
 $xml = $document->saveXML();
 ```
@@ -85,12 +84,12 @@ $entity = new EntityDescriptor(
 
 ## Add the content of an extension
 
-The group, the entity, each role, the organization and the contact person have an `extensions` property for the children of `<md:Extensions>`. Each item is an `Element`. Refer to [Build a message](build-a-message.md#add-the-content-of-an-extension).
+The group, the entity, each role, the affiliation, the organization and the contact person have an `extensions` property for the children of `<md:Extensions>`. Each item is an `Element`. Refer to [Build a message](build-a-message.md#add-the-content-of-an-extension).
 
 ## Sign the metadata
 
-1. Give the entity an `id`, because a signature refers to the `ID` attribute. The samples on this page do this.
-2. Attach the element to the document.
+1. Give the entity an `id`, because a signature refers to the `ID` attribute.
+2. Call `toXml()` with an empty document.
 3. Call `sign()`. The signer puts the signature before the first child, as the metadata schema specifies.
 
 ```php
@@ -99,7 +98,6 @@ use Nexus\Cassini\Xml\Signature\Signer;
 
 $document = new DOMDocument();
 $root = $entity->toXml($document);
-$document->appendChild($root);
 
 (new Signer())->sign($root, PrivateKey::fromFile('sp.key'), $certificate);
 

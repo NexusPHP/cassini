@@ -145,8 +145,13 @@ if ($element->is(XmlNamespace::Protocol, 'LogoutRequest')) {
 - A name identifier, an audience or a different string value has only white space.
 - The top-level status code is not one of the four top-level codes.
 - `<saml:Conditions>` contains a condition that the library does not understand.
-- An encrypted element is present, such as `<saml:EncryptedAssertion>` or `<saml:EncryptedID>`.
-- A `<saml:NameID>` and a `<saml:BaseID>` are together in one element, or a logout request has none of them.
+- An encrypted element holds a part of the message, such as `<saml:EncryptedAssertion>` in a response or `<saml:EncryptedID>`.
+- A `<saml:NameID>` and a `<saml:BaseID>` are together in one element.
+- A logout request or a name identifier mapping request has no `<saml:NameID>` and no `<saml:BaseID>`.
+- `<saml:Subject>`, `<saml:AttributeStatement>` or `<saml:Evidence>` has no child.
+- An attribute value has `xsi:nil` and also has content.
+- `<samlp:ManageNameIDRequest>` does not have exactly one of `<samlp:NewID>` and `<samlp:Terminate>`.
+- `<samlp:ArtifactResponse>` has more than one message, or a message that does not follow `<samlp:Status>` directly.
 - `<saml:AuthnContext>` contains no class reference, no declaration and no declaration reference, or a declaration with a declaration reference.
 - `<saml:AuthzDecisionStatement>` has no `<saml:Action>`, or a `Decision` that SAML does not define.
 - `<samlp:IDPList>` has no `<samlp:IDPEntry>`.

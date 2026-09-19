@@ -4,9 +4,9 @@
 
 Each model is `final readonly`. A model cannot change after you make it. To get a different message, make a new object.
 
-An immutable message is safe to give to other code. No code can change the properties of an assertion after your application examined it.
+An immutable message is safe to give to other code. No code can change the typed properties of an assertion after your application examined it.
 
-There is one exception. A structured attribute value is an `Element`, and its `node` property is a `DOMElement` that code can change. Refer to [Attribute values](#attribute-values).
+A property of the type `Element` or `list<Element>` is different. The `node` property of an `Element` is a `DOMElement` that code can change. The holder-of-key content of `SubjectConfirmationData` and a structured attribute value are examples. Refer to [Content that the schema leaves open](#content-that-the-schema-leaves-open).
 
 ## Enum or string
 
@@ -16,11 +16,15 @@ An enum type alone rejects valid messages. A string type alone makes your code c
 
 Thus the type is an enum or a string, for example `NameIdFormat|string|null`. `fromXml()` gives the enum case if SAML defines the URI. If not, it gives the string. You can compare with `===` in the two cases.
 
-Two values are closed sets: the top-level status code (core section 3.2.2.2) and the `Comparison` attribute. `fromXml()` throws for a value that is not in the set.
+Three values of the messages are closed sets: the top-level status code (core section 3.2.2.2), the `Comparison` attribute and the `Decision` attribute. In metadata, `use` and `contactType` are closed sets. `fromXml()` throws for a value that is not in the set.
 
 ## No signatures and no encrypted elements
 
-A model does not contain a `<ds:Signature>` or an encrypted element. Signatures and encryption apply to the XML, not to the objects. Refer to the [security model](security-model.md).
+A model has no property for a `<ds:Signature>`. Signatures and encryption apply to the XML, not to the objects. Refer to the [security model](security-model.md).
+
+`fromXml()` throws for an encrypted element that holds a part of the message: `<saml:EncryptedAssertion>` in a response, `<saml:EncryptedID>`, `<saml:EncryptedAttribute>` and `<samlp:NewEncryptedID>`. Decrypt the element first.
+
+Two positions are different. `Advice` and `Evidence` keep each `<saml:EncryptedAssertion>` as an `Element`, because these assertions only support the primary assertion. Content that the schema leaves open can also contain a signature or an encrypted element. The library does not examine or verify them.
 
 `toXml()` makes only the SAML structure. Add the signature to the DOM after `toXml()`.
 
@@ -37,8 +41,9 @@ The library does not validate a message against the XML schema. `fromXml()` does
 - A child that the schema permits only one time must not occur more than one time. A reader that uses the first of two `<saml:Conditions>` elements lets an attacker add a second element that your application does not see.
 - A condition that the library does not understand makes `fromXml()` throw. Core section 2.5.1.1 makes such an assertion not valid.
 - Where the schema permits one of two elements, the two must not occur together. An example is a `<saml:NameID>` with a `<saml:BaseID>`. A reader that uses one of them lets your application identify a different principal from the one that a different reader sees.
-- An encrypted element makes `fromXml()` throw. Decrypt it first, thus your application cannot accept content that the library did not examine.
-- A string or a URI must have a character that is not white space (core section 1.3.1).
+- An encrypted element that holds a part of the message makes `fromXml()` throw. Decrypt it first, thus your application cannot accept content that the library did not examine.
+- A list that the schema does not permit to be empty must have an item. Examples are the attributes of an attribute statement and the content of a subject.
+- A string or a URI must have a character that is not white space (core section 1.3.1). `<samlp:StatusMessage>` is an exception, because it only gives information.
 
 ## Content that the schema leaves open
 
@@ -48,7 +53,35 @@ The library cannot know the structure of this content. It gives the content to y
 
 The library does not examine this content. If the content has an effect on a security decision, your application must examine it. The key of a holder-of-key confirmation is an example.
 
+The names of these properties follow one rule:
+
+| Name | Content |
+|---|---|
+| `other…` with a noun, such as `otherStatements` | Elements of an abstract type that an extension defines with `xsi:type`. `baseId` is the same, for one element. |
+| `extensions`, `details` | The children of a wrapper element that the schema names. |
+| `others` | Elements of other namespaces beside the children that have a model. |
+| `content` | All the child elements, where the schema gives the element no other children. |
+| `otherAttributes` | Attributes of other namespaces. |
+
+`toXml()` writes a copy of each `Element`. The copy keeps its names, its prefixes and its namespace declarations. Thus a signature inside the content stays valid, for example the signature of an assertion in `Evidence` or of the message in an `ArtifactResponse`.
+
+The library does not keep these parts:
+
+- The `xsi:type` of a text `<saml:AttributeValue>` and of `<saml:SubjectConfirmationData>`.
+- The text between the child elements of `<saml:SubjectConfirmationData>`.
+- A `<samlp:StatusDetail>` that has no child element.
+- The sequence of elements of different names in `<saml:Advice>`, in `<saml:Evidence>`, and between the role elements of an entity.
+- A namespace declaration that only a prefix in text content uses. The library knows that an `xsi:type` value has a prefix. It cannot know this for other text.
+
 The library keeps the white space of text values. A name identifier with a space at the end is a different identifier.
+
+## Why the models write from the top down
+
+`toXml()` appends its element to the parent that you give, and then writes the children into that element. It does not make a complete element and attach it at the end.
+
+The reason is a behaviour of the XML library that PHP uses. When a complete tree goes into a parent, the library moves each namespace declaration of the tree to the top of the tree, but it keeps the old declarations. If one prefix has two meanings in the tree, the old declaration hides the new one. The output then has an element or an attribute in the wrong namespace, and no error occurs. Content from an extension often has such prefixes, for example `ns0` from a Python tool.
+
+When each element goes into an attached parent, no declaration moves. The output is correct for all content, and the copy of an `Element` keeps its prefixes.
 
 ## Attribute values
 
@@ -68,8 +101,9 @@ Thus the metadata models ignore the elements that the metadata schema does not d
 
 The rule for each decision is that the result must not make you trust more than the metadata says:
 
-- A key that the library does not read is a key that you do not trust. Thus the library does not keep a certificate that OpenSSL cannot load, and it does not keep a key descriptor that has no certificate.
-- An `<ds:X509Data>` can contain the certificate of the entity and the certificates of its certificate authorities. The library keeps only the first certificate. A reader that keeps all of them lets a certificate authority sign a SAML message for the entity.
+- A key that the library does not read is a key that you do not trust. Thus `KeyDescriptor::$certificates` does not contain a certificate that OpenSSL cannot load.
+- An `<ds:X509Data>` can contain the certificate of the entity and the certificates of its certificate authorities. `certificates` contains only the first certificate. A reader that trusts all of them lets a certificate authority sign a SAML message for the entity.
+- `KeyDescriptor::$keyInfo` has the complete `<ds:KeyInfo>` element, but only `certificates` and `certificates()` give the keys that you can trust.
 - If two entities in a federation have the same identifier, `EntitiesDescriptor::entity()` throws. A different answer lets one member of a federation replace the certificates of a different member.
 
 The metadata models are strict about the values that have a meaning in the protocol. A `use` value that SAML does not define, an endpoint without a `Binding`, or a role without its necessary endpoint makes `fromXml()` throw. The XML schema for metadata refuses the same documents.
@@ -81,6 +115,10 @@ The library does not examine `validUntil` and does not verify the signature of m
 ## Parts of SAML that have no model
 
 Each message of core section 3 has a model, and each model has all the members that the specification defines for its element. `<samlp:SubjectQuery>` has no model, because it is an abstract element that only an extension can use.
+
+`Conditions::$otherConditions` is for `toXml()` only. `fromXml()` throws for a `<saml:Condition>`, because core section 2.5.1.1 does not permit a relying party to accept a condition that it does not understand.
+
+Give the arguments after the necessary ones by name. The roles of metadata have about 20 parameters, and most of them are optional.
 
 `<ds:Signature>` is not a member of a model. Verify a signature on the element before you call `fromXml()`, and sign the element that `toXml()` makes.
 

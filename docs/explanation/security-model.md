@@ -9,7 +9,9 @@ A SAML message comes through the browser of the user. Thus an attacker can chang
 3. `Decryptor` decrypts the encrypted elements on the DOM.
 4. `fromXml()` reads the DOM into models.
 
-The models do not contain signatures or encrypted elements. `fromXml()` throws if an encrypted element stays in the message. This makes it difficult to read content before steps 2 and 3 are complete.
+The models have no property for a signature. `fromXml()` throws if an encrypted element that holds a part of the message stays in the message. This makes it difficult to read content before steps 2 and 3 are complete.
+
+Content that the schema leaves open is different. `Advice`, `Evidence`, extensions and an `ArtifactResponse` message stay as `Element` objects, and they can contain a signature or an encrypted element. The library does not verify or decrypt them. Do steps 2 and 3 on such an element before you trust it. Refer to [Message models](message-models.md#content-that-the-schema-leaves-open).
 
 The signature applies to the canonical bytes of the DOM. A model that is written again does not always give the same bytes. Thus verification uses the DOM that the loader made.
 

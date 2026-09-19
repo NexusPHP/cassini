@@ -9,13 +9,13 @@ Each concrete model has these methods:
 | Method | Description |
 |---|---|
 | `fromXml(Element $element): self` | Static. Throws `XmlException`. |
-| `toXml(DOMDocument $document): DOMElement` | Makes an element that is not attached. |
+| `toXml(DOMNode $parent): DOMElement` | Appends the element to `$parent` as its last child, and returns the element. `$parent` is a `DOMDocument` that has no root element, or a `DOMElement`. |
 
 `fromXml()` of `EntitiesDescriptor`, `EntityDescriptor`, `AffiliationDescriptor` and the five role models throws if the element has a different name. The other models do not examine the name of the element.
 
 `fromXml()` ignores the parts of a metadata document that have no model. Refer to [Parts that have no model](#parts-that-have-no-model).
 
-The texts of one element name that has an `xml:lang` attribute are an `array<string, string>`. The key is the language and the value is the text. The key is the empty string for a text that has no valid language tag. An empty text is permitted.
+The texts of one element name that has an `xml:lang` attribute are an `array<string, string>`. The key is the language and the value is the text. The key is the empty string for a text that has no valid language tag. `fromXml()` permits an empty text.
 
 Some properties hold content that the schema leaves open:
 
@@ -24,7 +24,7 @@ Some properties hold content that the schema leaves open:
 | `extensions` | `list<Element>` | The children of `<md:Extensions>`. `toXml()` writes the element only if the list is not empty. |
 | `otherAttributes` | `array<string, string>` | The attributes of other namespaces. Each key has the form `{namespace}localName`. |
 
-`toXml()` copies each `Element` into the new document. It gives a prefix such as `ns0` to an attribute of a namespace that has no prefix in scope.
+`toXml()` copies each `Element` into the new document with its names, its prefixes and its namespace declarations. Refer to the [assertion models reference](assertion.md) for the rules of `otherAttributes`.
 
 ## EntitiesDescriptor
 
@@ -53,25 +53,25 @@ Some properties hold content that the schema leaves open:
 | `entityId` | `string` | |
 | `idpSsoDescriptors` | `list<IdpSsoDescriptor>` | `[]` |
 | `spSsoDescriptors` | `list<SpSsoDescriptor>` | `[]` |
+| `authnAuthorityDescriptors` | `list<AuthnAuthorityDescriptor>` | `[]` |
+| `attributeAuthorityDescriptors` | `list<AttributeAuthorityDescriptor>` | `[]` |
+| `pdpDescriptors` | `list<PdpDescriptor>` | `[]` |
+| `otherRoleDescriptors` | `list<Element>` | `[]` |
+| `affiliationDescriptor` | `?AffiliationDescriptor` | `null` |
 | `organization` | `?Organization` | `null` |
 | `contactPersons` | `list<ContactPerson>` | `[]` |
+| `additionalMetadataLocations` | `list<AdditionalMetadataLocation>` | `[]` |
 | `id` | `?string` | `null` |
 | `validUntil` | `?DateTimeImmutable` | `null` |
 | `cacheDuration` | `?DateInterval` | `null` |
 | `extensions` | `list<Element>` | `[]` |
-| `authnAuthorityDescriptors` | `list<AuthnAuthorityDescriptor>` | `[]` |
-| `attributeAuthorityDescriptors` | `list<AttributeAuthorityDescriptor>` | `[]` |
-| `pdpDescriptors` | `list<PdpDescriptor>` | `[]` |
-| `roleDescriptors` | `list<Element>` | `[]` |
-| `affiliationDescriptor` | `?AffiliationDescriptor` | `null` |
-| `additionalMetadataLocations` | `list<AdditionalMetadataLocation>` | `[]` |
 | `otherAttributes` | `array<string, string>` | `[]` |
 
-`roleDescriptors` contains the `<md:RoleDescriptor>` elements. An extension defines the type of each one with `xsi:type`.
+`otherRoleDescriptors` contains only the `<md:RoleDescriptor>` elements. An extension defines the type of each one with `xsi:type`. The five role lists contain the other roles.
 
 The schema permits roles or one affiliation, but not the two together. `fromXml()` does not examine this rule.
 
-`toXml()` writes the roles in this sequence: `roleDescriptors`, `idpSsoDescriptors`, `spSsoDescriptors`, `authnAuthorityDescriptors`, `attributeAuthorityDescriptors`, `pdpDescriptors`.
+`toXml()` writes the roles in this sequence: `otherRoleDescriptors`, `idpSsoDescriptors`, `spSsoDescriptors`, `authnAuthorityDescriptors`, `attributeAuthorityDescriptors`, `pdpDescriptors`.
 
 ## AbstractRoleDescriptor
 
@@ -95,7 +95,7 @@ The abstract base of the five role models. Metadata section 2.4.1.
 | `certificates(KeyUse $use): list<Certificate>` | The certificates of each key descriptor that is for `$use`, or that has no use. |
 | `supportsProtocol(string $protocol = ...): bool` | `true` if `protocolSupportEnumeration` contains the protocol. The default is the SAML 2.0 protocol namespace. |
 
-`fromXml()` does not keep a key descriptor that has no certificate, and `toXml()` does not write one.
+`certificates()` gives no certificate for a key descriptor that has no certificate that the library can load.
 
 `fromXml()` throws if `protocolSupportEnumeration` is absent or names no protocol.
 
@@ -108,15 +108,15 @@ The constructor parameters have this sequence:
 | Property | Type | Default |
 |---|---|---|
 | `keyDescriptors` | `list<KeyDescriptor>` | `[]` |
-| `singleLogoutServices` | `list<Endpoint>` | `[]` |
 | `artifactResolutionServices` | `list<IndexedEndpoint>` | `[]` |
+| `singleLogoutServices` | `list<Endpoint>` | `[]` |
+| `manageNameIdServices` | `list<Endpoint>` | `[]` |
 | `nameIdFormats` | `list<NameIdFormat\|string>` | `[]` |
 | `protocolSupportEnumeration` | `non-empty-list<string>` | The SAML 2.0 protocol namespace |
 | `id` | `?string` | `null` |
 | `validUntil` | `?DateTimeImmutable` | `null` |
 | `cacheDuration` | `?DateInterval` | `null` |
 | `errorUrl` | `?string` | `null` |
-| `manageNameIdServices` | `list<Endpoint>` | `[]` |
 | `extensions` | `list<Element>` | `[]` |
 | `organization` | `?Organization` | `null` |
 | `contactPersons` | `list<ContactPerson>` | `[]` |
@@ -219,8 +219,6 @@ The default service agrees with metadata section 2.2.3: the first service with `
 | `extensions` | `list<Element>` | `[]` |
 | `otherAttributes` | `array<string, string>` | `[]` |
 
-`fromXml()` does not keep a key descriptor that has no certificate, and `toXml()` does not write one.
-
 `fromXml()` throws if `affiliationOwnerID` is absent, or if the element has no `<md:AffiliateMember>` child.
 
 ## AdditionalMetadataLocation
@@ -234,9 +232,11 @@ The default service agrees with metadata section 2.2.3: the first service with `
 
 `location` is the text of the element. `namespace` is the namespace of the root element of the document at that location.
 
+`fromXml()` throws if `namespace` is absent, or if the element has only white space.
+
 ## Endpoint
 
-Metadata section 2.2.2. Elements such as `<md:SingleSignOnService>` and `<md:SingleLogoutService>` use this type.
+Metadata section 2.2.2. Elements such as `<md:SingleSignOnService>` and `<md:SingleLogoutService>` use this type. The class is `readonly` but not `final`, because `IndexedEndpoint` extends it.
 
 | Property | Type | Default |
 |---|---|---|
@@ -248,11 +248,13 @@ Metadata section 2.2.2. Elements such as `<md:SingleSignOnService>` and `<md:Sin
 
 `content` contains the child elements.
 
-`toXml(DOMDocument $document, string $localName)` has a second parameter, the local name of the element.
+`toXml(DOMNode $parent, string $localName)` has a second parameter, the local name of the element.
 
 ## IndexedEndpoint
 
 Metadata section 2.2.3. Elements such as `<md:AssertionConsumerService>` and `<md:ArtifactResolutionService>` use this type.
+
+It extends `Endpoint`, as `IndexedEndpointType` extends `EndpointType` in the schema. Thus a method that accepts an `Endpoint` accepts an assertion consumer service.
 
 | Property | Type | Default |
 |---|---|---|
@@ -264,7 +266,7 @@ Metadata section 2.2.3. Elements such as `<md:AssertionConsumerService>` and `<m
 | `content` | `list<Element>` | `[]` |
 | `otherAttributes` | `array<string, string>` | `[]` |
 
-`toXml(DOMDocument $document, string $localName)` has a second parameter, the local name of the element.
+`toXml(DOMNode $parent, string $localName)` has a second parameter, the local name of the element.
 
 ## KeyDescriptor
 
@@ -275,14 +277,17 @@ Metadata section 2.2.3. Elements such as `<md:AssertionConsumerService>` and `<m
 | `certificates` | `list<Certificate>` | |
 | `use` | `?KeyUse` | `null` |
 | `encryptionMethods` | `list<EncryptionMethod>` | `[]` |
+| `keyInfo` | `?Element` | `null` |
 
 | Method | Description |
 |---|---|
 | `isFor(KeyUse $use): bool` | `true` if `use` is `null` or is `$use`. |
 
-`fromXml()` reads the first `<ds:X509Certificate>` of each `<ds:X509Data>`. An `<ds:X509Data>` can contain a certificate chain, and only the first certificate is the key of the entity. It ignores other key information, such as `<ds:KeyName>` and `<ds:KeyValue>`.
+`certificates` contains the keys that you can trust. `fromXml()` reads the first `<ds:X509Certificate>` of each `<ds:X509Data>`. An `<ds:X509Data>` can contain a certificate chain, and only the first certificate is the key of the entity.
 
-`fromXml()` does not keep a certificate that OpenSSL cannot load, for example a certificate with a key type that the library does not support. A key that the library does not keep is a key that you do not trust.
+`certificates` does not contain a certificate that OpenSSL cannot load, for example a certificate with a key type that the library does not support. A key that is not in `certificates` is a key that you do not trust.
+
+`keyInfo` is the `<ds:KeyInfo>` element that `fromXml()` read, with all its content, such as `<ds:KeyName>`, `<ds:KeyValue>` and the certificate chains. The library does not examine that content.
 
 `fromXml()` throws for these conditions:
 
@@ -290,7 +295,7 @@ Metadata section 2.2.3. Elements such as `<md:AssertionConsumerService>` and `<m
 - A `<ds:X509Certificate>` is not base64.
 - `use` is not a case of `KeyUse`.
 
-`toXml()` writes one `<ds:X509Data>` for each certificate.
+If `keyInfo` is not `null`, `toXml()` writes a copy of it. If not, `toXml()` writes one `<ds:X509Data>` for each certificate.
 
 ## EncryptionMethod
 
@@ -308,8 +313,9 @@ Metadata section 2.2.3. Elements such as `<md:AssertionConsumerService>` and `<m
 `fromXml()` throws for these conditions:
 
 - `Algorithm` is absent.
-- `<xenc:KeySize>` is not an integer of one to nine digits.
-- `<xenc:KeySize>` or `<xenc:OAEPparams>` is empty, or occurs more than one time.
+- `<xenc:KeySize>` is not an integer of one to nine digits. White space around the integer is permitted.
+- `<xenc:OAEPparams>` is empty.
+- `<xenc:KeySize>` or `<xenc:OAEPparams>` occurs more than one time.
 
 ## Organization
 
@@ -378,5 +384,4 @@ Cases: `Technical`, `Support`, `Administrative`, `Billing`, `Other`. The values 
 `fromXml()` ignores these parts, and `toXml()` does not write them:
 
 - `<ds:Signature>`. Verify the signature on the document before you read the metadata, and sign the element that `toXml()` makes.
-- Key information that is not the first certificate of an `<ds:X509Data>`, such as `<ds:KeyName>` and `<ds:KeyValue>`. XML Signature defines `<ds:KeyInfo>`, and the library keeps only the keys that it can use.
 - Elements that the metadata schema does not define.

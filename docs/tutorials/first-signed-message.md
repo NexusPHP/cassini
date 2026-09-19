@@ -63,7 +63,6 @@ The command writes the private key to `sp.key` and the certificate to `sp.crt`.
 
    $document = new DOMDocument();
    $root = $request->toXml($document);
-   $document->appendChild($root);
 
    echo $document->saveXML(), "\n";
    ```

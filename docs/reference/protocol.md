@@ -9,7 +9,7 @@ Each concrete model has these methods. The three abstract classes declare only `
 | Method | Description |
 |---|---|
 | `fromXml(Element $element): self` | Static. Throws `XmlException`. |
-| `toXml(DOMDocument $document): DOMElement` | Makes an element that is not attached. |
+| `toXml(DOMNode $parent): DOMElement` | Appends the element to `$parent` as its last child, and returns the element. `$parent` is a `DOMDocument` that has no root element, or a `DOMElement` such as a SOAP body. |
 
 `fromXml()` of a message throws for these conditions:
 
@@ -90,6 +90,7 @@ The abstract base of the response messages. It extends `AbstractMessage`. Core s
 | `id` | `string` | |
 | `issueInstant` | `DateTimeImmutable` | |
 | `nameId` | `?NameId` | |
+| `baseId` | `?Element` | `null` |
 | `issuer` | `?NameId` | `null` |
 | `destination` | `?string` | `null` |
 | `consent` | `Consent\|string\|null` | `null` |
@@ -97,7 +98,6 @@ The abstract base of the response messages. It extends `AbstractMessage`. Core s
 | `sessionIndexes` | `list<string>` | `[]` |
 | `notOnOrAfter` | `?DateTimeImmutable` | `null` |
 | `reason` | `?string` | `null` |
-| `baseId` | `?Element` | `null` |
 
 `baseId` is the `<saml:BaseID>` element. A request identifies the principal with `nameId` or with `baseId`.
 
@@ -201,9 +201,9 @@ An empty list asks for all the attributes that the authority can give.
 |---|---|---|
 | `message` | `?Element` | `null` |
 
-`message` is the protocol message that the artifact refers to. It is the element that follows `<samlp:Status>`. Verify its signature if it has one, then read it with the `fromXml()` of its model.
+`message` is the protocol message that the artifact refers to. It is the child that is not `<saml:Issuer>`, `<ds:Signature>`, `<samlp:Extensions>` or `<samlp:Status>`. Verify its signature if it has one, then read it with the `fromXml()` of its model. `toXml()` copies the message with its prefixes, thus its signature stays valid.
 
-`fromXml()` throws if more than one element follows `<samlp:Status>`.
+`fromXml()` throws if the element has more than one such child, or if that child does not follow `<samlp:Status>` directly.
 
 ## ManageNameIdRequest
 
@@ -214,14 +214,13 @@ An empty list asks for all the attributes that the authority can give.
 | `id` | `string` | |
 | `issueInstant` | `DateTimeImmutable` | |
 | `nameId` | `NameId` | |
+| `newId` | `?string` | |
 | `issuer` | `?NameId` | `null` |
 | `destination` | `?string` | `null` |
 | `consent` | `Consent\|string\|null` | `null` |
 | `extensions` | `list<Element>` | `[]` |
-| `newId` | `?string` | `null` |
-| `terminate` | `bool` | `false` |
 
-A request has a `newId` or has `terminate` set to `true`.
+`newId` is the new identifier. If `newId` is `null`, the request terminates the use of the identifier, and `toXml()` writes `<samlp:Terminate>`. The parameter has no default value.
 
 `fromXml()` throws for these conditions:
 
@@ -242,11 +241,11 @@ A request has a `newId` or has `terminate` set to `true`.
 | `issueInstant` | `DateTimeImmutable` | |
 | `nameId` | `?NameId` | |
 | `nameIdPolicy` | `NameIdPolicy` | |
+| `baseId` | `?Element` | `null` |
 | `issuer` | `?NameId` | `null` |
 | `destination` | `?string` | `null` |
 | `consent` | `Consent\|string\|null` | `null` |
 | `extensions` | `list<Element>` | `[]` |
-| `baseId` | `?Element` | `null` |
 
 `fromXml()` throws if the element has a `<saml:EncryptedID>` child. It throws if the element does not have exactly one of `<saml:NameID>` and `<saml:BaseID>`.
 
@@ -279,9 +278,9 @@ A request has a `newId` or has `terminate` set to `true`.
 | `message` | `?string` | `null` |
 | `details` | `list<Element>` | `[]` |
 
-`code` is the top-level `<samlp:StatusCode>`. `subCodes` contains the codes below it. The first item is the second-level code, the second item is the code inside that one, and so on. `details` contains the children of `<samlp:StatusDetail>`.
+`code` is the top-level `<samlp:StatusCode>`. `subCodes` contains the codes below it. Each item is the code inside the item before it, and the first item is the second-level code. `details` contains the children of `<samlp:StatusDetail>`.
 
-`fromXml()` throws if the top-level value is not one of the four top-level codes.
+`fromXml()` throws if the top-level value is not one of the four top-level codes. It permits an empty `<samlp:StatusMessage>`. It does not keep a `<samlp:StatusDetail>` that has no child element.
 
 ## Scoping
 

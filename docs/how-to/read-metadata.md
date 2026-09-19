@@ -147,7 +147,7 @@ if (null === $service) {
 
 ## Read the content of an extension
 
-Federations put their own elements in `<md:Extensions>`. The `extensions` property of a group, an entity, a role, an organization or a contact person contains them as `Element` objects.
+Federations put their own elements in `<md:Extensions>`. The `extensions` property of a group, an entity, a role, an affiliation, an organization or a contact person contains them as `Element` objects.
 
 ```php
 $scopes = [];
@@ -170,7 +170,7 @@ An entity can have roles that are not single sign-on roles. `EntityDescriptor` h
 | `authnAuthorityDescriptors` | Authentication authority |
 | `attributeAuthorityDescriptors` | Attribute authority |
 | `pdpDescriptors` | Policy decision point |
-| `roleDescriptors` | A role that an extension defines with `xsi:type`, as an `Element` |
+| `otherRoleDescriptors` | A role that an extension defines with `xsi:type`, as an `Element` |
 
 `affiliationDescriptor` is not `null` if the entity owns an affiliation.
 
@@ -194,7 +194,7 @@ if (null !== $entity->validUntil && $entity->validUntil <= new DateTimeImmutable
 - A role does not have the endpoint that it must have, such as the `<md:SingleSignOnService>` of an identity provider role.
 - An affiliation has no `<md:AffiliateMember>`.
 - A key descriptor has no `<ds:KeyInfo>`.
-- An `<md:EncryptionMethod>` has no `Algorithm`, or an `<xenc:KeySize>` that is not an integer.
+- An `<md:EncryptionMethod>` has no `Algorithm`, an `<xenc:KeySize>` that is not an integer, or an empty `<xenc:OAEPparams>`.
 - A `<ds:X509Certificate>` is not base64.
 - `use` or `contactType` has a value that SAML does not define.
 - `index` is not an integer of one to nine digits.
@@ -202,9 +202,9 @@ if (null !== $entity->validUntil && $entity->validUntil <= new DateTimeImmutable
 - `validUntil` is not a UTC `xs:dateTime` value.
 - `cacheDuration` is not an `xs:duration` value.
 - A child that the schema permits only one time occurs more than one time, for example two `<md:Organization>` elements.
-- A `<md:NameIDFormat>` or an `<md:AttributeProfile>` has only white space.
+- A `<md:NameIDFormat>`, an `<md:AttributeProfile>`, an `<md:AffiliateMember>` or an `<md:AdditionalMetadataLocation>` has only white space.
 - An element that must contain only text contains child elements.
 
 `fromXml()` permits an empty text in the fields of a contact person and in each text that has an `xml:lang` attribute.
 
-`fromXml()` ignores the parts of metadata that have no model, for example `<ds:KeyName>`. It does not keep a certificate that OpenSSL cannot load. Refer to the [metadata reference](../reference/metadata.md#parts-that-have-no-model).
+`fromXml()` ignores the elements that the metadata schema does not define. `certificates()` does not give a certificate that OpenSSL cannot load, and it does not give a key from `<ds:KeyName>` or `<ds:KeyValue>`. Refer to the [metadata reference](../reference/metadata.md#parts-that-have-no-model).

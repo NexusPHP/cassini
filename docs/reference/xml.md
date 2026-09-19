@@ -29,13 +29,14 @@ A `final readonly` view of a `DOMElement`. The `node` property is the `DOMElemen
 | `is(XmlNamespace $namespace, string $localName)` | `bool` | Compares the namespace and the local name. |
 | `requireName(XmlNamespace $namespace, string $localName)` | `void` | Throws if `is()` is `false`. |
 | `children(XmlNamespace $namespace, string $localName)` | `list<Element>` | The direct children that agree. |
+| `requireChildren(XmlNamespace $namespace, string $localName)` | `non-empty-list<Element>` | The direct children that agree. Throws if there is none. |
 | `child(XmlNamespace $namespace, string $localName)` | `?Element` | The first direct child that agrees. |
 | `singleChild(XmlNamespace $namespace, string $localName)` | `?Element` | The only direct child that agrees. Throws if there is more than one. |
 | `requireChild(XmlNamespace $namespace, string $localName)` | `Element` | The only direct child that agrees. Throws if there is none, or more than one. |
 | `childElements()` | `list<Element>` | All the direct child elements. |
 | `forbidChild(XmlNamespace $namespace, string $localName, string $reason)` | `void` | Throws if a direct child agrees. The message contains `$reason`. |
 | `attribute(string $name)` | `?string` | `null` if the attribute is absent. |
-| `otherAttributes()` | `array<string, string>` | The attributes that have a namespace, with `{namespace}localName` as the key. It does not include the attributes of the `xml`, `xmlns` and `xsi` namespaces. |
+| `otherAttributes()` | `array<string, string>` | The attributes of other namespaces, with `{namespace}localName` as the key. It does not include the attributes of the namespace of the element, or of the `xml`, `xmlns` and `xsi` namespaces. |
 | `requireAttribute(string $name)` | `string` | Throws if the attribute is absent. |
 | `enumAttribute(string $name, string $enum)` | `BackedEnum\|string\|null` | The case of `$enum` that has the attribute value. If no case has the value, the value. |
 | `requireEnumAttribute(string $name, string $enum)` | `BackedEnum\|string` | The same as `enumAttribute()`. Throws if the attribute is absent. |
@@ -51,6 +52,9 @@ A `final readonly` view of a `DOMElement`. The `node` property is the `DOMElemen
 | `text()` | `string` | The text, with its white space. Ignores comments. Throws if the element has child elements. |
 | `requireText()` | `string` | `text()`. Throws if the text has only white space (core section 1.3.1). |
 | `texts(XmlNamespace $namespace, string $localName)` | `list<string>` | `requireText()` of each child that agrees. |
+| `requireTexts(XmlNamespace $namespace, string $localName)` | `non-empty-list<string>` | The same as `texts()`. Throws if no child agrees. |
+| `enumTexts(XmlNamespace $namespace, string $localName, string $enum)` | `list<BackedEnum\|string>` | The same as `texts()`, with each text as the case of `$enum` that has that value. If no case has the value, the text. |
+| `integer()` | `int` | The text as an integer of one to nine digits. Ignores the white space around the digits. Throws for other text. |
 | `localizedTexts(XmlNamespace $namespace, string $localName)` | `array<string, string>` | `text()` of each child that agrees, with its `xml:lang` as the key. The key is the empty string if `xml:lang` is absent or is not a valid language tag. A later child replaces an earlier child that has the same key. |
 | `base64()` | `string` | The decoded text. Throws if the text is empty or not base64. |
 | `document()` | `DOMDocument` | Throws if the element has no document. |
@@ -61,14 +65,18 @@ All the exceptions are `XmlException`.
 
 A `final readonly` writer for a `DOMElement`. The `node` property is the `DOMElement`. Each method returns the builder.
 
+The builder writes into an element that is attached to its parent. Make the parent first, then its children. Refer to [Why the models write from the top down](../explanation/message-models.md#why-the-models-write-from-the-top-down).
+
 | Method | Description |
 |---|---|
+| `appendTo(DOMNode $parent, XmlNamespace $namespace, string $localName, string $text = '')` | Static. Makes the element as the last child of `$parent` and returns a builder for it. `$parent` is a `DOMDocument` or a `DOMElement`. |
 | `attribute(string $name, $value)` | Sets the attribute. Does nothing if the value is `null`. |
-| `append(?DOMElement ...$children)` | Appends each child that is not `null`. |
-| `texts(XmlNamespace $namespace, string $localName, BackedEnum\|string\|null ...$values)` | Appends one text element for each value that is not `null`. For a `BackedEnum`, the text is the value of the case. |
+| `text(XmlNamespace $namespace, string $localName, BackedEnum\|string\|null $value)` | Appends one text element. Does nothing if the value is `null`. For a `BackedEnum`, the text is the value of the case. |
+| `texts(XmlNamespace $namespace, string $localName, BackedEnum\|string ...$values)` | Appends one text element for each value. |
 | `localizedTexts(XmlNamespace $namespace, string $localName, array $texts)` | Appends one text element for each entry. The key is the `xml:lang` value. |
-| `otherAttributes(array $attributes)` | Sets one attribute for each entry. The key has the form `{namespace}localName`. Ignores a key that has a different form. Uses the prefix that is in scope for the namespace, or a new prefix such as `ns0`. |
-| `import(?Element ...$elements)` | Appends a deep copy of each element that is not `null`. The element can be from a different document. Declares the namespace prefixes that the `xsi:type` values in the copy use. |
+| `otherAttributes(array $attributes)` | Sets one attribute for each entry. The key has the form `{namespace}localName`. Uses the prefix that is in scope for the namespace. If there is none, it makes a prefix from the namespace, such as `ns8cf3cb13`. Ignores a key that has a different form, a local name that is not an `NCName`, the namespace of the element, and the `xml`, `xmlns` and `xsi` namespaces. |
+| `import(?Element $element)` | Appends a copy of the element and of all its content. Does nothing if the element is `null`. The element can be from a different document. The copy keeps its names, its prefixes and its namespace declarations. If the copy cannot resolve the prefix of an `xsi:type` value, `import()` declares that prefix on the element that has the `xsi:type`. |
+| `importAll(Element ...$elements)` | Appends a copy of each element, as `import()` does. |
 | `wrap(XmlNamespace $namespace, string $localName, Element ...$elements)` | Appends one element that contains a copy of each element. Does nothing if there is no element. |
 
 `attribute()` writes each type as follows:
@@ -79,8 +87,8 @@ A `final readonly` writer for a `DOMElement`. The `node` property is the `DOMEle
 | `int` | Decimal digits |
 | `bool` | `true` or `false` |
 | `BackedEnum` | The value of the case |
-| `DateTimeImmutable` | UTC, in the form `2026-09-15T12:00:00Z`. A fraction of a second is included only if it is not zero, without zeros at the end: `12:00:00.25Z`. |
-| `DateInterval` | An `xs:duration` value without the components that are zero, such as `PT6H`. An empty interval is `PT0S`. An inverted interval starts with `-`. The fraction of a second is written to the microsecond, such as `PT1.5S`. |
+| `DateTimeImmutable` | UTC, in the form `2026-09-15T12:00:00Z`. The output has a fraction of a second only if the fraction is not zero, without zeros at the end: `12:00:00.25Z`. |
+| `DateInterval` | An `xs:duration` value without the components that are zero, such as `PT6H`. An empty interval is `PT0S`. An inverted interval starts with `-`. The output has the fraction of a second to the microsecond, such as `PT1.5S`. |
 
 ## XmlNamespace
 
