@@ -99,7 +99,21 @@ An HTML form cannot return a control character, a line break or text that is not
 
 When `decode()` reads the body, it uses the same rules as the HTTP-Redirect binding for a repeated control and for a name that PHP reads as a different name. It does not use the form parser of PHP, which stops after a set number of controls. If the framework parsed the body, the controls are as PHP read them, and `decode()` refuses a control that is not one text value.
 
-The XML parser uses much processor time for some large documents. A message of 1 MiB with many attributes on one element uses approximately 10 seconds, before a signature check is possible. The default size limit of the binding is 256 KiB, and a message from an identity provider is usually smaller than 150 KiB. The limit applies to the decoded message. Set a limit for the size of the request body and for the time of the request in your server.
+The XML parser uses much processor time for some large documents. A message of 1 MiB with many short attributes on one element uses approximately 40 seconds, and a message of 256 KiB approximately 2 seconds, before a signature check is possible. The default size limit of the binding is 256 KiB, and a message from an identity provider is usually smaller than 150 KiB. The limit applies to the decoded message. Set a limit for the size of the request body and for the time of the request in your server.
+
+## Messages over SOAP
+
+The SOAP binding has no user agent between the parties. The SOAP classes do not authenticate the peer. Two mechanisms authenticate it (bindings section 3.1.2.2): the XML signature of the message, or TLS with a certificate from the metadata of the peer. A server certificate authenticates a responder to a requester, and it never authenticates a requester. A SOAP endpoint of an identity provider is public.
+
+The endpoint of a requester comes from the metadata of the responder. `send()` examines the form of the URL only. A PSR-18 client can follow a redirect and then send the SAML request to a different host. Configure the client so that it does not follow redirects.
+
+A SOAP fault reports a failure of the SOAP layer, not of SAML. A responder that refuses a SAML request for a SAML reason returns a SAML response that has an error status, with the HTTP status `200`. A requester that maps a fault to a SAML result makes the two layers ambiguous.
+
+The SAML SOAP binding defines no header. The library refuses a header that the sender marks `mustUnderstand` for this node, because it cannot obey the header. The library ignores a header for a different actor.
+
+The fault text of a responder is peer content. `send()` puts a maximum of 200 characters of the code and of the text into the exception message. It replaces each control character and line separator with a space, so that a fault cannot add lines to a log. The reason that you give to `fault()` goes to each client of the endpoint. Do not put an exception message in it.
+
+The size limit of the SOAP classes is 256 KiB for the same reason as the other bindings. It applies to the envelope that the library reads. `send()` reads the HTTP response in parts, and it stops at the limit. Set a limit for the size of the request body and for the time of the request in your server. Set a time limit in your HTTP client. Limit the rate of requests for each client of the endpoint, because one envelope of 256 KiB can use approximately 2 seconds of processor time.
 
 ## What the library does not do
 

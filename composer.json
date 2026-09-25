@@ -28,6 +28,7 @@
         "ext-libxml": "*",
         "ext-openssl": "*",
         "ext-zlib": "*",
+        "psr/http-client": "^1.0",
         "psr/http-factory": "^1.0",
         "psr/http-message": "^1.1 || ^2.0"
     },
@@ -45,7 +46,8 @@
         "phpunit/phpunit": "^12.5 || ^13.3"
     },
     "suggest": {
-        "nyholm/psr7": "A PSR-7 and PSR-17 implementation for the HTTP bindings"
+        "nyholm/psr7": "A PSR-7 and PSR-17 implementation for the HTTP bindings",
+        "psr/http-client-implementation": "A PSR-18 client for SoapRequester"
     },
     "minimum-stability": "dev",
     "prefer-stable": true,

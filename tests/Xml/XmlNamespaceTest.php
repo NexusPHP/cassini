@@ -57,6 +57,8 @@ final class XmlNamespaceTest extends TestCase
         yield 'xml' => [XmlNamespace::Xml, 'xml'];
 
         yield 'xmlns' => [XmlNamespace::Xmlns, 'xmlns'];
+
+        yield 'SOAP-ENV' => [XmlNamespace::Soap, 'SOAP-ENV'];
     }
 
     public function testElementCreatesPrefixedElementInTheNamespace(): void

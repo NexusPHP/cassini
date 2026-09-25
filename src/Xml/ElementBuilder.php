@@ -182,6 +182,11 @@ final readonly class ElementBuilder
             return;
         }
 
+        // libxml rebinds an unprefixed element to a prefix that an ancestor declares for the same namespace.
+        if ('' === $source->prefix && null !== $source->namespaceURI && '' !== $copy->prefix) {
+            $copy->setAttributeNS(XmlNamespace::Xmlns->value, 'xmlns', $source->namespaceURI);
+        }
+
         $type = $source->getAttributeNS(XmlNamespace::SchemaInstance->value, 'type');
         $prefix = strstr($type, ':', true);
         $namespace = '' === $type ? null : $source->lookupNamespaceURI(false === $prefix ? null : $prefix);

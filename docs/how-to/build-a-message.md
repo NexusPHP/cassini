@@ -1,6 +1,6 @@
 # Build a message
 
-Each model has a `toXml()` method. The method appends the element of the model to the parent that you give, and returns the element. The parent is an empty `DOMDocument`, or a `DOMElement` such as a SOAP body.
+Each model has a `toXml()` method. The method appends the element of the model to the parent that you give, and returns the element. The parent is an empty `DOMDocument`, or a `DOMElement`.
 
 ## Build an authentication request
 

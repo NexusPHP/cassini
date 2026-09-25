@@ -168,6 +168,38 @@ final class NamespaceFidelityTest extends TestCase
         (new SignatureVerifier())->verify($reloaded->documentElement ?? new \DOMElement('x'), [(new Keys())->rsaCertificate()]);
     }
 
+    public function testAnUnprefixedElementStaysUnprefixedUnderAnAncestorThatBindsItsNamespace(): void
+    {
+        $keys = new Keys();
+        $inner = (new DocumentLoader())->load(<<<'XML'
+            <samlp:Response xmlns:samlp="urn:oasis:names:tc:SAML:2.0:protocol" ID="_inner" Version="2.0" IssueInstant="2026-09-15T12:00:00Z">
+              <Issuer xmlns="urn:oasis:names:tc:SAML:2.0:assertion">https://idp.example.com</Issuer>
+              <samlp:Status><samlp:StatusCode Value="urn:oasis:names:tc:SAML:2.0:status:Success"/></samlp:Status>
+              <Assertion xmlns="urn:oasis:names:tc:SAML:2.0:assertion" ID="_a" Version="2.0" IssueInstant="2026-09-15T12:00:00Z"><Issuer>https://idp.example.com</Issuer></Assertion>
+            </samlp:Response>
+            XML);
+        $response = $inner->documentElement;
+        \assert($response instanceof \DOMElement);
+        (new Signer())->sign($response, $keys->rsaPrivateKey());
+
+        $outer = new \DOMDocument();
+        (new ArtifactResponse(
+            '_outer',
+            new \DateTimeImmutable('2026-09-15T12:00:01Z'),
+            new Status(),
+            message: new Element($response),
+        ))->toXml($outer);
+
+        $reloaded = (new DocumentLoader())->load((string) $outer->saveXML());
+        $read = ArtifactResponse::fromXml(new Element($reloaded->documentElement ?? new \DOMElement('x')));
+
+        self::assertNotNull($read->message);
+        self::assertSame('Issuer', $read->message->node->firstElementChild?->nodeName);
+        self::assertStringContainsString('<Issuer xmlns="urn:oasis:names:tc:SAML:2.0:assertion">', (string) $outer->saveXML());
+
+        (new SignatureVerifier())->verify($read->message->node, [$keys->rsaCertificate()]);
+    }
+
     public function testAnImportedMessageKeepsItsNamespaceAndItsSignature(): void
     {
         $keys = new Keys();

@@ -107,6 +107,7 @@ An enum of namespace URIs.
 | `SchemaInstance` | `xsi` | `http://www.w3.org/2001/XMLSchema-instance` |
 | `Xml` | `xml` | `http://www.w3.org/XML/1998/namespace` |
 | `Xmlns` | `xmlns` | `http://www.w3.org/2000/xmlns/` |
+| `Soap` | `SOAP-ENV` | `http://schemas.xmlsoap.org/soap/envelope/` |
 
 | Method | Description |
 |---|---|

@@ -9,7 +9,7 @@ Each concrete model has these methods. The three abstract classes declare only `
 | Method | Description |
 |---|---|
 | `fromXml(Element $element): self` | Static. Throws `XmlException`. |
-| `toXml(DOMNode $parent): DOMElement` | Appends the element to `$parent` as its last child, and returns the element. `$parent` is a `DOMDocument` that has no root element, or a `DOMElement` such as a SOAP body. |
+| `toXml(DOMNode $parent): DOMElement` | Appends the element to `$parent` as its last child, and returns the element. `$parent` is a `DOMDocument` that has no root element, or a `DOMElement`. |
 
 `fromXml()` of a message throws for these conditions:
 

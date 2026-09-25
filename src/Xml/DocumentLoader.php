@@ -53,9 +53,8 @@ final readonly class DocumentLoader
         libxml_use_internal_errors($previous);
 
         if (! $loaded || [] !== $errors) {
-            $messages = array_map(static fn(\LibXMLError $error): string => trim($error->message), $errors);
-
-            throw new XmlException(\sprintf('XML input is malformed: %s', implode(' ', $messages)));
+            // libxml reports one namespace error per element, so the first error is the bounded one.
+            throw new XmlException(\sprintf('XML input is malformed: %s', trim($errors[0]->message ?? '')));
         }
 
         if ($document->doctype instanceof \DOMDocumentType) {

@@ -2,9 +2,9 @@
 
 Namespace: `Nexus\Cassini\Binding`
 
-The bindings use the PSR-7 messages and the PSR-17 factories.
+The bindings use the PSR-7 messages and the PSR-17 factories. `SoapRequester` also uses a PSR-18 client.
 
-`MessageEncoderInterface` and `MessageDecoderInterface` are for the bindings that send a message through the user agent.
+A binding that sends a message through the user agent is one class with the name `*Binding`, and it implements `MessageEncoderInterface` and `MessageDecoderInterface`. A binding without a user agent has one class for each role of the specification, such as `SoapRequester` and `SoapResponder`.
 
 ## MessageEncoderInterface
 
@@ -177,6 +177,144 @@ If the framework parsed the body, the controls are as PHP read them. PHP keeps t
 
 `decode()` does not verify the XML signature of the message. Use `SignatureVerifier`.
 
+## SoapRequester
+
+The SAML requester of the SOAP binding (bindings section 3.2). It sends a request over PSR-18 and returns the response.
+
+| Constructor parameter | Type | Default |
+|---|---|---|
+| `client` | `ClientInterface` | |
+| `requestFactory` | `RequestFactoryInterface` | |
+| `streamFactory` | `StreamFactoryInterface` | |
+| `loader` | `DocumentLoader` | `new DocumentLoader(SoapRequester::DEFAULT_MAX_BYTES)` |
+
+| Constant | Value |
+|---|---|
+| `DEFAULT_MAX_BYTES` | `262144` |
+
+| Method | Returns | Description |
+|---|---|---|
+| `send(DOMElement $request, string $endpoint, Element ...$headers)` | `InboundMessage` | Sends `$request` in a SOAP envelope to `$endpoint` and returns the response of the responder. `$headers` are the children of `<SOAP-ENV:Header>`. |
+
+`send()` sends a `POST` request with the headers `Content-Type: text/xml; charset=UTF-8`, `SOAPAction: "http://www.oasis-open.org/committees/security"`, `Cache-Control: no-cache, no-store` and `Pragma: no-cache`. The body is the SOAP envelope, with the request as the only element of `<SOAP-ENV:Body>`.
+
+`send()` reads the HTTP response in parts, and it stops one byte after `maxBytes` of the loader. It does not check the `Content-Type` of the HTTP response.
+
+`send()` does not verify the signature of the response. The `binding` of the result is `Binding::Soap`, and `relayState` and `querySignature` are `null`.
+
+`send()` throws in these conditions:
+
+| Condition | Exception |
+|---|---|
+| `$request` is not a SAML request, or is not the document element | `BindingException` |
+| `$endpoint` is not an absolute `http` or `https` URL, or it has a fragment, a backslash, a space, a control character or text that is not UTF-8 | `BindingException` |
+| The HTTP client cannot send the request | `ClientExceptionInterface` of PSR-18 |
+| The status of the HTTP response is not `200` or `500` | `BindingException` |
+| The status is `500`, and the body is not a SOAP envelope with a fault | `BindingException`, with the `XmlException` as its previous exception if the body is not a SOAP envelope |
+| The status is `200`, and the body is larger than `maxBytes` of the loader, is not safe XML, or is not a SOAP 1.1 envelope with one element in its body | `XmlException` |
+| The body is a SOAP envelope with a `<SOAP-ENV:Fault>`, with the status `200` or `500` | `BindingException`, with the `summary()` of the `SoapFault` in the message |
+| A header of the HTTP response must be understood by this node. Refer to `SoapEnvelope::mandatoryHeaders()`. | `BindingException` |
+| The body of the envelope is not a SAML response | `BindingException` |
+
+## SoapResponder
+
+The SAML responder of the SOAP binding (bindings section 3.2).
+
+| Constructor parameter | Type | Default |
+|---|---|---|
+| `responseFactory` | `ResponseFactoryInterface` | |
+| `streamFactory` | `StreamFactoryInterface` | |
+| `loader` | `DocumentLoader` | `new DocumentLoader(SoapResponder::DEFAULT_MAX_BYTES)` |
+
+| Constant | Value |
+|---|---|
+| `DEFAULT_MAX_BYTES` | `262144` |
+
+| Method | Returns | Description |
+|---|---|---|
+| `decode(ServerRequestInterface $request)` | `InboundMessage` | The SAML request in the SOAP envelope of the HTTP request. `decode()` does not verify it. |
+| `respond(DOMElement $response, Element ...$headers)` | `ResponseInterface` | A `200` response with `$response` in a SOAP envelope. |
+| `fault(SoapFaultCode $code, string $reason)` | `ResponseInterface` | A `500` response with a `<SOAP-ENV:Fault>`. `$reason` is the `faultstring`. |
+
+`respond()` and `fault()` return a response with the headers `Content-Type: text/xml; charset=UTF-8`, `Cache-Control: no-cache, no-store, must-revalidate, private` and `Pragma: no-cache`, and with no `ETag` or `Last-Modified` header.
+
+`decode()` reads the request without the `SOAPAction` header and with each `Content-Type`. It ignores a header block for a different actor.
+
+`decode()` throws in these conditions:
+
+| Condition | Exception |
+|---|---|
+| The method of the request is not `POST` | `BindingException` |
+| The body is larger than `maxBytes` of the loader, is not safe XML, or is not a SOAP 1.1 envelope with one element in its body | `XmlException` |
+| A header must be understood by this node. Refer to `SoapEnvelope::mandatoryHeaders()`. | `BindingException` |
+| The body of the envelope is a `<SOAP-ENV:Fault>` or is not a SAML request | `BindingException` |
+
+`respond()` throws `BindingException` if `$response` is not a SAML response, or is not the document element.
+
+`fault()` writes a `<detail/>` element for `Client` and `Server` (SOAP 1.1 section 4.4). It throws `BindingException` if `$reason` has a control character other than tab, line feed and carriage return, or has text that is not UTF-8.
+
+A SAML failure is not a fault. Answer it with `respond()` and a SAML response that has an error `<samlp:Status>` (bindings section 3.2.3.3). To refuse a requester, return a `403` response from your response factory.
+
+If `decode()` throws, answer with `fault()`. Use `SoapFaultCode::Client`. The library does not tell a SOAP 1.2 envelope or a mandatory header apart from the other failures, and it cannot choose `VersionMismatch` or `MustUnderstand` for you.
+
+## SoapEnvelope
+
+A SOAP 1.1 envelope with one element in its body.
+
+| Property | Type | Default |
+|---|---|---|
+| `body` | `Element` | |
+| `headers` | `list<Element>` | `[]` |
+
+| Constant | Value |
+|---|---|
+| `NEXT_ACTOR` | `http://schemas.xmlsoap.org/soap/actor/next` |
+
+| Method | Returns | Description |
+|---|---|---|
+| `fromXml(Element $element)` | `SoapEnvelope` | Reads an envelope. |
+| `mandatoryHeaders()` | `list<Element>` | The headers for this node that have `SOAP-ENV:mustUnderstand` set to `1` or `true`. A header is for this node if it has no `SOAP-ENV:actor`, or if its actor is `NEXT_ACTOR`. White space around a value is ignored. |
+| `toXml(DOMNode $parent)` | `DOMElement` | Appends the envelope to the parent. It writes `<SOAP-ENV:Header>` only if there are headers. |
+
+`fromXml()` throws `XmlException` in these conditions (SOAP 1.1 section 4.1.1):
+
+- The element is not `<SOAP-ENV:Envelope>`.
+- The envelope has no `<SOAP-ENV:Body>`, or has more than one `<SOAP-ENV:Header>` or `<SOAP-ENV:Body>`.
+- The first element of the envelope is not the header, or the body does not directly follow the header.
+- The body does not hold exactly one element, or has text beside that element.
+
+`fromXml()` ignores the attributes of the envelope, of the header and of the body, and the elements after the body.
+
+## SoapFault
+
+A SOAP 1.1 fault (section 4.4).
+
+| Property | Type | Default |
+|---|---|---|
+| `code` | `SoapFaultCode\|string` | |
+| `reason` | `string` | |
+| `actor` | `?string` | `null` |
+| `detail` | `?Element` | `null` |
+
+`code` is a `SoapFaultCode` case for a fault of this library, and the `faultcode` text of the other node for a fault that `fromXml()` read. `detail` is the first element in `<detail>`.
+
+| Method | Returns | Description |
+|---|---|---|
+| `fromXml(Element $element)` | `SoapFault` | Reads the `faultcode`, `faultstring`, `faultactor` and `detail` children that have no namespace. An absent `faultcode` or `faultstring` reads as an empty string. Throws `XmlException` if the element is not `<SOAP-ENV:Fault>`. |
+| `summary()` | `string` | The code and the reason on one line. Each is cut to 200 characters, and each control character and line separator becomes a space. |
+| `toXml(DOMNode $parent)` | `DOMElement` | Appends the fault to the parent. A `SoapFaultCode` becomes its qualified name. `Client` and `Server` get a `<detail>` element. |
+
+## SoapFaultCode
+
+The fault codes of SOAP 1.1 section 4.4.1. The `faultcode` text is the value with the `SOAP-ENV` prefix.
+
+| Case | Value |
+|---|---|
+| `VersionMismatch` | `VersionMismatch` |
+| `MustUnderstand` | `MustUnderstand` |
+| `Client` | `Client` |
+| `Server` | `Server` |
+
 ## InboundMessage
 
 A message that a binding received. The binding does not verify the message.
@@ -192,7 +330,7 @@ A message that a binding received. The binding does not verify the message.
 
 `relayState` is `null` if the binding received no relay state, or an empty one. `HttpRedirectBinding` reads the value with the form encoding, and a `+` in the value becomes a space. `HttpPostBinding` does the same when it reads the body. It does not change a value that the framework parsed.
 
-`querySignature` is `null` if the query string has no `Signature` parameter. It is not the XML signature of the message. `HttpPostBinding` does not set it.
+`querySignature` is `null` if the query string has no `Signature` parameter. It is not the XML signature of the message. `HttpPostBinding`, `SoapRequester` and `SoapResponder` do not set it.
 
 ## RedirectSignature
 

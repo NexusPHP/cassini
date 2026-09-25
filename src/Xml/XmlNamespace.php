@@ -14,10 +14,11 @@ declare(strict_types=1);
 namespace Nexus\Cassini\Xml;
 
 /**
- * XML namespace used by SAML 2.0 documents and their security extensions.
+ * XML namespace that the library reads and writes.
  *
  * @see https://docs.oasis-open.org/security/saml/v2.0/saml-core-2.0-os.pdf SAML core §1.2
  * @see https://docs.oasis-open.org/security/saml/v2.0/saml-metadata-2.0-os.pdf SAML metadata §2.1
+ * @see https://docs.oasis-open.org/security/saml/v2.0/saml-bindings-2.0-os.pdf SAML bindings §1.2
  */
 enum XmlNamespace: string
 {
@@ -32,6 +33,7 @@ enum XmlNamespace: string
     case SchemaInstance = 'http://www.w3.org/2001/XMLSchema-instance';
     case Xml = 'http://www.w3.org/XML/1998/namespace';
     case Xmlns = 'http://www.w3.org/2000/xmlns/';
+    case Soap = 'http://schemas.xmlsoap.org/soap/envelope/';
 
     public function prefix(): string
     {
@@ -47,6 +49,7 @@ enum XmlNamespace: string
             self::SchemaInstance => 'xsi',
             self::Xml => 'xml',
             self::Xmlns => 'xmlns',
+            self::Soap => 'SOAP-ENV',
         };
     }
 

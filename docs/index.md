@@ -19,6 +19,7 @@ Cassini is a SAML 2.0 library for PHP.
 - [Publish metadata](how-to/publish-metadata.md)
 - [Send and receive a message with HTTP-Redirect](how-to/use-http-redirect.md)
 - [Send and receive a message with HTTP-POST](how-to/use-http-post.md)
+- [Send and answer a message with SOAP](how-to/use-soap.md)
 
 ## Reference
 
