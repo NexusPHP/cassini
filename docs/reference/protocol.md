@@ -20,7 +20,7 @@ Each concrete model has these methods. The three abstract classes declare only `
 
 `toXml()` of a message declares the `samlp` and `saml` prefixes on the root element.
 
-A property of the type `Element` or `list<Element>` holds content that the schema leaves open. Refer to the [assertion models reference](assertion.md).
+A property of the type `Element` or `list<Element>` holds content left open by the schema. Refer to the [assertion models reference](assertion.md).
 
 ## AbstractMessage
 

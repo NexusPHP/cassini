@@ -5,7 +5,7 @@ Warning: Verify the signature before you read the content of a message. Content 
 ## Verify an element
 
 1. Load the XML with `DocumentLoader`.
-2. Get the certificates or public keys that you trust for the sender. These usually come from the metadata of the sender.
+2. Get the trusted certificates or public keys of the sender. These usually come from the metadata of the sender.
 3. Call `verify()` on the element that has the `<ds:Signature>` child.
 
 ```php
@@ -37,7 +37,7 @@ if ($verifier->isSigned($response)) {
 }
 ```
 
-Only the element that you verify, and its content, is trusted. If only the assertion has a signature, do not trust the attributes of the response.
+Only the verified element, and its content, is trusted. If only the assertion has a signature, do not trust the attributes of the response.
 
 ## Accept SHA-1 signatures
 
@@ -59,7 +59,7 @@ Caution: SHA-1 is weak. Use this policy only for the identity providers that nee
 |---|---|
 | The element has no signature, or has more than one | `SignatureException` |
 | The signature does not refer to the `ID` of the element | `SignatureException` |
-| The signature has a transform that the SAML profile does not permit | `UnsupportedAlgorithmException` |
+| The signature has a transform not permitted by the SAML profile | `UnsupportedAlgorithmException` |
 | The policy does not permit the algorithm | `UnsupportedAlgorithmException` |
 | The digest does not agree with the content | `SignatureException` |
 | No trusted key made the signature | `SignatureException` |

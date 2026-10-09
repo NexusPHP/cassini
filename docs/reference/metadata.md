@@ -17,7 +17,7 @@ Each concrete model has these methods:
 
 The texts of one element name that has an `xml:lang` attribute are an `array<string, string>`. The key is the language and the value is the text. The key is the empty string for a text that has no valid language tag. `fromXml()` permits an empty text.
 
-Some properties hold content that the schema leaves open:
+Some properties hold content left open by the schema:
 
 | Property | Type | Content |
 |---|---|---|
@@ -285,7 +285,7 @@ It extends `Endpoint`, as `IndexedEndpointType` extends `EndpointType` in the sc
 
 `certificates` contains the keys that you can trust. `fromXml()` reads the first `<ds:X509Certificate>` of each `<ds:X509Data>`. An `<ds:X509Data>` can contain a certificate chain, and only the first certificate is the key of the entity.
 
-`certificates` does not contain a certificate that OpenSSL cannot load, for example a certificate with a key type that the library does not support. A key that is not in `certificates` is a key that you do not trust.
+`certificates` does not contain a certificate that OpenSSL cannot load, for example a certificate with an unsupported key type. A key that is not in `certificates` is an untrusted key.
 
 `keyInfo` is the `<ds:KeyInfo>` element that `fromXml()` read, with all its content, such as `<ds:KeyName>`, `<ds:KeyValue>` and the certificate chains. The library does not examine that content.
 
@@ -367,7 +367,7 @@ If `keyInfo` is not `null`, `toXml()` writes a copy of it. If not, `toXml()` wri
 | `attribute` | `Attribute` | |
 | `isRequired` | `?bool` | `null` |
 
-`attribute` is an `Assertion\Attribute`. Its values are the only values that the service provider wants.
+`attribute` is an `Assertion\Attribute`. Its values are the only values wanted by the service provider.
 
 ## Enums
 
@@ -384,4 +384,4 @@ Cases: `Technical`, `Support`, `Administrative`, `Billing`, `Other`. The values 
 `fromXml()` ignores these parts, and `toXml()` does not write them:
 
 - `<ds:Signature>`. Verify the signature on the document before you read the metadata, and sign the element that `toXml()` makes.
-- Elements that the metadata schema does not define.
+- Elements not defined by the metadata schema.

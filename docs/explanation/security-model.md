@@ -1,6 +1,6 @@
 # Security model
 
-A SAML message comes through the browser of the user. Thus an attacker can change each byte of the message before your application receives it. This page gives the attacks that the library prevents and the method for each.
+A SAML message comes through the browser of the user. Thus an attacker can change each byte of the message before your application receives it. This page gives the attacks prevented by the library and the method for each.
 
 ## The sequence: load, verify, decrypt, read
 
@@ -11,9 +11,9 @@ A SAML message comes through the browser of the user. Thus an attacker can chang
 
 The models have no property for a signature. `fromXml()` throws if an encrypted element that holds a part of the message stays in the message. This makes it difficult to read content before steps 2 and 3 are complete.
 
-Content that the schema leaves open is different. `Advice`, `Evidence`, extensions and an `ArtifactResponse` message stay as `Element` objects, and they can contain a signature or an encrypted element. The library does not verify or decrypt them. Do steps 2 and 3 on such an element before you trust it. Refer to [Message models](message-models.md#content-that-the-schema-leaves-open).
+Content left open by the schema is different. `Advice`, `Evidence`, extensions and an `ArtifactResponse` message stay as `Element` objects, and they can contain a signature or an encrypted element. The library does not verify or decrypt them. Do steps 2 and 3 on such an element before you trust it. Refer to [Message models](message-models.md#content-left-open-by-the-schema).
 
-The signature applies to the canonical bytes of the DOM. A model that is written again does not always give the same bytes. Thus verification uses the DOM that the loader made.
+The signature applies to the canonical bytes of the DOM. A model that is written again does not always give the same bytes. Thus verification uses the DOM made by the loader.
 
 ## XML parser attacks
 
@@ -25,20 +25,20 @@ A document type declaration can define entities. Entities can read local files, 
 
 A signature can contain the certificate of the signer in `<ds:KeyInfo>`. An attacker can sign a false message with a private key of the attacker and put the related certificate in `<ds:KeyInfo>`. If a library verifies the signature with that certificate, the false message is accepted.
 
-`SignatureVerifier` does not read `<ds:KeyInfo>`. It uses only the keys that you give to `verify()`.
+`SignatureVerifier` does not read `<ds:KeyInfo>`. It uses only the keys given to `verify()`.
 
 ## Signature wrapping
 
-In a signature wrapping attack, the attacker keeps the signed element in the document but moves it. The attacker then adds a false element in the position that the application reads. The signature stays valid, but the application reads the false element.
+In a signature wrapping attack, the attacker keeps the signed element in the document but moves it. The attacker then adds a false element in the position read by the application. The signature stays valid, but the application reads the false element.
 
 The library prevents this attack with these rules:
 
-- The signature must be a direct child of the element that you verify.
+- The signature must be a direct child of the verified element.
 - The signature must have one reference, and the reference must point to the `ID` of that element.
 - The `ID` must be unique in the document.
 - The reference can have only the enveloped signature transform and one canonicalization transform.
 
-The result is that a valid signature always applies to the element that you gave to `verify()`. Read only that element.
+The result is that a valid signature always applies to the element given to `verify()`. Read only that element.
 
 ## Comments in text
 
@@ -65,9 +65,9 @@ If you permit AES-CBC, show the same error to the sender for each failure. Do no
 
 ## Messages in a query string
 
-The HTTP-Redirect binding does not put an XML signature in the query string. The sender signs the query string, and URL encoding has more than one correct form for the same value. If the receiver encodes the values again, the result can be different from the text that the sender signed.
+The HTTP-Redirect binding does not put an XML signature in the query string. The sender signs the query string, and URL encoding has more than one correct form for the same value. If the receiver encodes the values again, the result can be different from the text signed by the sender.
 
-`HttpRedirectBinding` reads the query string that the server received and keeps each value as it arrived. It reads the `QUERY_STRING` server parameter before the URI, because a PSR-7 URI can encode some characters again. `RedirectSignature` verifies those values in the sequence that the specification gives.
+`HttpRedirectBinding` reads the query string received by the server and keeps each value as it arrived. It reads the `QUERY_STRING` server parameter before the URI, because a PSR-7 URI can encode some characters again. `RedirectSignature` verifies those values in the sequence given by the specification.
 
 A query string can contain the same parameter two times. If one component verifies the first value and a different component uses the second, an attacker can put a changed message after a signed one. `decode()` refuses a repeated binding parameter.
 
@@ -93,11 +93,11 @@ A user agent can block the script and continue to run scripts. It then does not 
 
 The destination and the relay state go into attributes of the page. `encode()` escapes them, and a value cannot add markup to the page.
 
-`encode()` refuses a destination that is not an absolute `http` or `https` URL. It also refuses a backslash, because a user agent reads a backslash as a slash and then sends the form to a different host than PHP sees. These checks examine the form of the URL only. They do not show that the receiver is the correct one. Get the destination from the metadata of the receiver.
+`encode()` refuses a destination that is not an absolute `http` or `https` URL. It also refuses a backslash, because a user agent reads a backslash as a slash and then sends the form to a host different from the one seen by PHP. These checks examine the form of the URL only. They do not show that the receiver is the correct one. Get the destination from the metadata of the receiver.
 
-An HTML form cannot return a control character, a line break or text that is not UTF-8 without a change. `encode()` refuses such a relay state, because the receiver must get the same value that the sender gave.
+An HTML form cannot return a control character, a line break or text that is not UTF-8 without a change. `encode()` refuses such a relay state, because the receiver must get the value given by the sender.
 
-When `decode()` reads the body, it uses the same rules as the HTTP-Redirect binding for a repeated control and for a name that PHP reads as a different name. It does not use the form parser of PHP, which stops after a set number of controls. If the framework parsed the body, the controls are as PHP read them, and `decode()` refuses a control that is not one text value.
+When `decode()` reads the body, it uses the same rules as the HTTP-Redirect binding for a repeated control and for a name read by PHP as a different name. It does not use the form parser of PHP, which stops after a set number of controls. If the framework parsed the body, the controls are as PHP read them, and `decode()` refuses a control that is not one text value.
 
 The XML parser uses much processor time for some large documents. A message of 1 MiB with many short attributes on one element uses approximately 40 seconds, and a message of 256 KiB approximately 2 seconds, before a signature check is possible. The default size limit of the binding is 256 KiB, and a message from an identity provider is usually smaller than 150 KiB. The limit applies to the decoded message. Set a limit for the size of the request body and for the time of the request in your server.
 
@@ -109,15 +109,15 @@ The message handle of an artifact is 20 bytes from `random_bytes()`. An attacker
 
 The artifact is for one use. The issuer removes the message from its storage when it returns the message. The library does not have the storage, and your `take()` operation must be atomic, so that two resolution requests at the same time do not both get the message.
 
-An artifact names its issuer with a hash of the entity ID. The receiver must accept only the issuers that it knows, and must get the endpoint of the resolution service from their metadata. An unknown source ID gives an attacker a resolution endpoint of their choice, and the receiver would send a signed `ArtifactResolve` to it.
+An artifact names its issuer with a hash of the entity ID. The receiver must accept only the known issuers, and must get the endpoint of the resolution service from their metadata. An unknown source ID gives an attacker a resolution endpoint of their choice, and the receiver would send a signed `ArtifactResolve` to it.
 
 The issuer must authenticate the requester before it returns a message that is for one receiver. The XML signature of the `ArtifactResolve` or a TLS client certificate authenticates the requester. The issuer must return the status `Success` and no message when the artifact is not valid, is unknown or is used, so that a requester cannot find which handles are in use.
 
-An artifact is a bearer reference. An attacker who gets an artifact can send it to the receiver from their own user agent before the user does, and the receiver then resolves it and signs the attacker in as the user. TLS on each connection of the user agent keeps the artifact secret (bindings section 3.6.5.2). The receiver records each artifact that it receives before it resolves the artifact, and refuses an artifact that it recorded. The record also blocks an artifact whose resolution failed. The receiver records the canonical text from `toBase64()`, because `decode()` accepts more than one spelling of the same artifact.
+An artifact is a bearer reference. An attacker who gets an artifact can send it to the receiver from their own user agent before the user does, and the receiver then resolves it and signs the attacker in as the user. TLS on each connection of the user agent keeps the artifact secret (bindings section 3.6.5.2). The receiver records each received artifact before it resolves the artifact, and refuses a recorded artifact. The record also blocks an artifact whose resolution failed. The receiver records the canonical text from `toBase64()`, because `decode()` accepts more than one spelling of the same artifact.
 
-The relay state travels beside the artifact without protection. An attacker who has two valid responses can swap their relay states (bindings section 3.6.5.2). Do not put sensitive state in the relay state, and bind the state to the message that the resolution returns.
+The relay state travels beside the artifact without protection. An attacker who has two valid responses can swap their relay states (bindings section 3.6.5.2). Do not put sensitive state in the relay state, and bind the state to the message returned by the resolution.
 
-`decode()` refuses an artifact that does not have the type `0x0004` and the length of 44 bytes, so that the source ID and the message handle always have the lengths that the specification gives. `decode()` reads a query string and a form with the rules of the HTTP-Redirect and HTTP-POST bindings for a repeated parameter and for a name that PHP reads as a different name, which includes a name with an encoded NUL character.
+`decode()` refuses an artifact that does not have the type `0x0004` and the length of 44 bytes, so that the source ID and the message handle always have the lengths given by the specification. `decode()` reads a query string and a form with the rules of the HTTP-Redirect and HTTP-POST bindings for a repeated parameter and for a name read by PHP as a different name, which includes a name with an encoded NUL character.
 
 ## Messages over SOAP
 
@@ -127,11 +127,11 @@ The endpoint of a requester comes from the metadata of the responder. `send()` e
 
 A SOAP fault reports a failure of the SOAP layer, not of SAML. A responder that refuses a SAML request for a SAML reason returns a SAML response that has an error status, with the HTTP status `200`. A requester that maps a fault to a SAML result makes the two layers ambiguous.
 
-The SAML SOAP binding defines no header. The library refuses a header that the sender marks `mustUnderstand` for this node, because it cannot obey the header. The library ignores a header for a different actor.
+The SAML SOAP binding defines no header. The library refuses a header marked `mustUnderstand` for this node by the sender, because it cannot obey the header. The library ignores a header for a different actor.
 
-The fault text of a responder is peer content. `send()` puts a maximum of 200 characters of the code and of the text into the exception message. It replaces each control character and line separator with a space, so that a fault cannot add lines to a log. The reason that you give to `fault()` goes to each client of the endpoint. Do not put an exception message in it.
+The fault text of a responder is peer content. `send()` puts a maximum of 200 characters of the code and of the text into the exception message. It replaces each control character and line separator with a space, so that a fault cannot add lines to a log. The reason given to `fault()` goes to each client of the endpoint. Do not put an exception message in it.
 
-The size limit of the SOAP classes is 256 KiB for the same reason as the other bindings. It applies to the envelope that the library reads. `send()` reads the HTTP response in parts, and it stops at the limit. Set a limit for the size of the request body and for the time of the request in your server. Set a time limit in your HTTP client. Limit the rate of requests for each client of the endpoint, because one envelope of 256 KiB can use approximately 2 seconds of processor time.
+The size limit of the SOAP classes is 256 KiB for the same reason as the other bindings. It applies to the envelope read by the library. `send()` reads the HTTP response in parts, and it stops at the limit. Set a limit for the size of the request body and for the time of the request in your server. Set a time limit in your HTTP client. Limit the rate of requests for each client of the endpoint, because one envelope of 256 KiB can use approximately 2 seconds of processor time.
 
 ## What the library does not do
 

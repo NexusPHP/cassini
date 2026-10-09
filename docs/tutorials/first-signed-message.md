@@ -90,7 +90,7 @@ The output is a `<samlp:AuthnRequest>` element. The element contains a `<saml:Is
 
 3. Run `php tutorial.php` again.
 
-The output now contains a `<ds:Signature>` element immediately after the `<saml:Issuer>` element. This is the position that the SAML schema specifies.
+The output now contains a `<ds:Signature>` element immediately after the `<saml:Issuer>` element. This is the position specified by the SAML schema.
 
 ## 5. Verify the signature and read the request
 

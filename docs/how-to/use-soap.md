@@ -10,7 +10,7 @@ The binding uses PSR-7 messages, PSR-17 factories and a PSR-18 client. The examp
 2. Write the request into an empty `DOMDocument`.
 3. If the responder requires a signature, sign the element.
 4. Call `send()` with the element and the URL of the endpoint.
-5. Get the certificates that you trust for the responder.
+5. Get the trusted certificates of the responder.
 6. Verify the XML signature of the response.
 7. Read the response with its model.
 
@@ -64,7 +64,7 @@ Note: [Build a message](build-a-message.md) shows how to build each message.
 1. Get the PSR-7 server request from your framework.
 2. Call `decode()` with the server request.
 3. If `decode()` throws, return a fault with `SoapFaultCode::Client`.
-4. Get the certificates that you trust for the requester.
+4. Get the trusted certificates of the requester.
 5. Verify the XML signature of the request.
 6. Read the request with its model.
 7. Build the response.

@@ -19,7 +19,7 @@ use Nexus\Cassini\Xml\ElementBuilder;
 use Nexus\Cassini\Xml\XmlNamespace;
 
 /**
- * Context in which the subject was authenticated.
+ * Authentication context of the subject.
  *
  * @see https://docs.oasis-open.org/security/saml/v2.0/saml-core-2.0-os.pdf SAML core §2.7.2.2
  */

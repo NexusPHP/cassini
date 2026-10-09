@@ -18,7 +18,7 @@ use Nexus\Cassini\Xml\ElementBuilder;
 use Nexus\Cassini\Xml\XmlNamespace;
 
 /**
- * Network location of the system from which the subject was authenticated.
+ * Network location of the system used to authenticate the subject.
  *
  * @see https://docs.oasis-open.org/security/saml/v2.0/saml-core-2.0-os.pdf SAML core §2.7.2.1
  */

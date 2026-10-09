@@ -14,7 +14,7 @@ declare(strict_types=1);
 namespace Nexus\Cassini\Metadata;
 
 /**
- * Purpose of a key that a role publishes.
+ * Purpose of a key published by a role.
  *
  * @see https://docs.oasis-open.org/security/saml/v2.0/saml-metadata-2.0-os.pdf SAML metadata §2.4.1.1
  */

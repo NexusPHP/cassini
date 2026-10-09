@@ -21,7 +21,7 @@ use Nexus\Cassini\Xml\ElementBuilder;
 use Nexus\Cassini\Xml\XmlNamespace;
 
 /**
- * Key that a role publishes for signing, for encryption, or for both when no use is given.
+ * Key published by a role for signing, for encryption, or for both when no use is given.
  *
  * @see https://docs.oasis-open.org/security/saml/v2.0/saml-metadata-2.0-os.pdf SAML metadata §2.4.1.1
  */

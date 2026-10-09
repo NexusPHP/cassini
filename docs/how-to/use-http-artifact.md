@@ -40,7 +40,7 @@ $response = $binding->encode($artifact, $destination, 'return-to-inbox');
 
 `$store` is your storage. A load balancer can send the resolution request to a different server, so the storage must be shared by your servers.
 
-The response has the status `302`, and the `Location` header has the artifact in the `SAMLart` parameter. To send the artifact in a form, call `encodeForm()` with the same arguments. The response then has the status `200`, and the body is a page with a form that a script submits. If your application has its own content security policy, add `HttpArtifactBinding::SCRIPT_HASH` to it.
+The response has the status `302`, and the `Location` header has the artifact in the `SAMLart` parameter. To send the artifact in a form, call `encodeForm()` with the same arguments. The response then has the status `200`, and the body is a page with a form submitted by a script. If your application has its own content security policy, add `HttpArtifactBinding::SCRIPT_HASH` to it.
 
 Warning: Get the destination from the metadata of the receiver. `encode()` and `encodeForm()` examine the form of the URL, not the receiver.
 
@@ -117,9 +117,9 @@ $relayState = $inbound->relayState;
 
 `$client` is your PSR-18 client, and `$idpMetadata` is the `EntityDescriptor` of the issuer. The `index` of each `ArtifactResolutionService` in the metadata is the `endpointIndex` of the artifact. Refer to [Read metadata](read-metadata.md).
 
-`$usedArtifacts` is your storage of the artifacts that you received. `add()` returns `false` if the artifact is in the storage. The operation must be atomic, so that two requests with the same artifact do not both continue. Keep each artifact for longer than the time that the issuer keeps its messages (bindings section 3.6.5.2). Record `toBase64()`, because `decode()` accepts more than one spelling of the same artifact.
+`$usedArtifacts` is your storage of the received artifacts. `add()` returns `false` if the artifact is in the storage. The operation must be atomic, so that two requests with the same artifact do not both continue. Keep each artifact for longer than the issuer keeps its messages (bindings section 3.6.5.2). Record `toBase64()`, because `decode()` accepts more than one spelling of the same artifact.
 
-Warning: `isIssuedBy()` compares the artifact with one entity ID. Call it for each issuer that you accept. An artifact from an unknown issuer has no endpoint that you can trust.
+Warning: `isIssuedBy()` compares the artifact with one entity ID. Call it for each accepted issuer. An artifact from an unknown issuer has no endpoint that you can trust.
 
 Caution: Resolve each artifact one time. If a step of the resolution fails, do not resolve the artifact again. The record in `$usedArtifacts` blocks it.
 

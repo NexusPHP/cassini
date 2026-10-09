@@ -84,7 +84,7 @@ foreach ($response->status->details as $detail) {
 }
 ```
 
-A holder-of-key confirmation has its keys in `SubjectConfirmationData::$content`, as `<ds:KeyInfo>` elements. The library does not examine these keys. Your application must compare them with the key that the presenter proves.
+A holder-of-key confirmation has its keys in `SubjectConfirmationData::$content`, as `<ds:KeyInfo>` elements. The library does not examine these keys. Your application must compare them with the key proven by the presenter.
 
 An attribute of a different namespace is an item of `otherAttributes`. The key has the form `{namespace}localName`:
 
@@ -138,13 +138,13 @@ if ($element->is(XmlNamespace::Protocol, 'LogoutRequest')) {
 - The `Version` attribute is not `2.0`.
 - The `ID` attribute is absent or is not an ASCII `NCName`.
 - A necessary attribute or child is absent.
-- A child that the schema permits only one time occurs more than one time, for example two `<saml:Conditions>` elements.
+- A child permitted only one time by the schema occurs more than one time, for example two `<saml:Conditions>` elements.
 - A date is not a UTC `xs:dateTime` value, such as `2026-09-15T12:00:00Z`.
 - A boolean or integer attribute is not valid.
 - An element that must contain only text contains child elements.
 - A name identifier, an audience or a different string value has only white space.
 - The top-level status code is not one of the four top-level codes.
-- `<saml:Conditions>` contains a condition that the library does not understand.
+- `<saml:Conditions>` contains a condition not understood by the library.
 - An encrypted element holds a part of the message, such as `<saml:EncryptedAssertion>` in a response or `<saml:EncryptedID>`.
 - A `<saml:NameID>` and a `<saml:BaseID>` are together in one element.
 - A logout request or a name identifier mapping request has no `<saml:NameID>` and no `<saml:BaseID>`.

@@ -40,7 +40,7 @@ Note: The relay state goes through the user agent without protection. Do not put
 
 ## Sign the message
 
-Give a private key to the binding. The binding then signs the query string of each message that it sends.
+Give a private key to the binding. The binding then signs the query string of each sent message.
 
 ```php
 use Nexus\Cassini\Credential\PrivateKey;
@@ -50,7 +50,7 @@ $binding = new HttpRedirectBinding(new Psr17Factory(), PrivateKey::fromFile('sp.
 $response = $binding->encode($request->toXml(new DOMDocument()), $destination);
 ```
 
-The `destination` of a signed message must be equal to the URL that you give to `encode()`.
+The `destination` of a signed message must be equal to the URL given to `encode()`.
 
 For an elliptic curve key, give an ECDSA algorithm such as `SignatureAlgorithm::EcdsaSha256`.
 
@@ -62,7 +62,7 @@ If some peers want signed messages and some do not, make one binding for each pe
 
 1. Get the PSR-7 server request from your framework.
 2. Call `decode()` with the server request.
-3. Get the certificates that you trust for the sender.
+3. Get the trusted certificates of the sender.
 4. Verify the signature of the query string.
 5. Read the message with its model.
 

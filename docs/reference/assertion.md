@@ -13,19 +13,19 @@ Each model has these methods:
 
 A type such as `NameIdFormat\|string` contains the enum case if SAML defines the URI. If not, it contains the string.
 
-Some properties hold content that the schema leaves open:
+Some properties hold content left open by the schema:
 
 | Type | Content |
 |---|---|
-| `Element` | An element that an extension defines with `xsi:type`, such as `<saml:BaseID>`. |
-| `list<Element>` | The elements of other namespaces that the schema permits at that position. |
+| `Element` | An element defined by an extension with `xsi:type`, such as `<saml:BaseID>`. |
+| `list<Element>` | The elements of other namespaces permitted by the schema at that position. |
 | `array<string, string>` | The attributes of other namespaces. Each key has the form `{namespace}localName`. |
 
 `toXml()` copies each `Element` into the new document. The copy keeps its names, its prefixes and its namespace declarations, thus a signature inside the copy stays valid.
 
 `toXml()` writes an attribute of `otherAttributes` with the prefix that is in scope for its namespace. If no prefix is in scope, it makes a prefix from the namespace, such as `ns8cf3cb13`. It ignores a key that has a different form, a local name that is not an `NCName`, the namespace of the element, and the `xml`, `xmlns` and `xsi` namespaces.
 
-`fromXml()` throws if a child that the schema permits only one time occurs more than one time. It throws if an element that holds a string or a URI has only white space. It keeps the white space of text values.
+`fromXml()` throws if a child permitted only one time by the schema occurs more than one time. It throws if an element that holds a string or a URI has only white space. It keeps the white space of text values.
 
 ## Assertion
 
@@ -130,7 +130,7 @@ Some properties hold content that the schema leaves open:
 
 `otherConditions` contains `<saml:Condition>` elements. An extension defines the type of each one with `xsi:type`. `toXml()` writes them first. `fromXml()` does not fill this property.
 
-`fromXml()` throws if the element has a child that is not `<saml:AudienceRestriction>`, `<saml:OneTimeUse>` or `<saml:ProxyRestriction>`. Core section 2.5.1.1 makes an assertion not valid if it has a condition that the relying party does not understand.
+`fromXml()` throws if the element has a child that is not `<saml:AudienceRestriction>`, `<saml:OneTimeUse>` or `<saml:ProxyRestriction>`. Core section 2.5.1.1 makes an assertion not valid if it has a condition not understood by the relying party.
 
 ## AudienceRestriction
 

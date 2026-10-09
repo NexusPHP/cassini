@@ -19,7 +19,7 @@ use Nexus\Cassini\Xml\ElementBuilder;
 use Nexus\Cassini\Xml\XmlNamespace;
 
 /**
- * Constraints under which a subject confirmation holds.
+ * Constraints on the validity of a subject confirmation.
  *
  * @see https://docs.oasis-open.org/security/saml/v2.0/saml-core-2.0-os.pdf SAML core §2.4.1.2
  * @see https://docs.oasis-open.org/security/saml/v2.0/saml-core-2.0-os.pdf SAML core §2.4.1.3

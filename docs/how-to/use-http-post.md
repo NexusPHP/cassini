@@ -57,7 +57,7 @@ $element = $message->toXml(new DOMDocument());
 $response = $binding->encode($element, $destination, 'return-to-inbox');
 ```
 
-The `destination` of a signed message must be equal to the URL that you give to `encode()`.
+The `destination` of a signed message must be equal to the URL given to `encode()`.
 
 Note: [Sign an element](sign-an-element.md) shows the signature options.
 
@@ -79,7 +79,7 @@ If the user agent does not run the script, the user selects the `Continue` butto
 
 1. Get the PSR-7 server request from your framework.
 2. Call `decode()` with the server request.
-3. Get the certificates that you trust for the sender.
+3. Get the trusted certificates of the sender.
 4. Verify the XML signature of the message.
 5. Read the message with its model.
 
@@ -101,7 +101,7 @@ Note: If only the assertion has a signature, refer to [Verify a signature](verif
 
 Note: [Read metadata](read-metadata.md) shows how to get the certificates of the sender.
 
-Note: No signature applies to the encoding of the form, and `decode()` uses the body that your framework parsed.
+Note: No signature applies to the encoding of the form, and `decode()` uses the body parsed by your framework.
 
 Caution: Set a limit for the size of the request body and for the time of the request in your server. The limit of the binding applies to the decoded message only.
 

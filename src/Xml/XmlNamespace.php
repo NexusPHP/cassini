@@ -14,7 +14,7 @@ declare(strict_types=1);
 namespace Nexus\Cassini\Xml;
 
 /**
- * XML namespace that the library reads and writes.
+ * XML namespace read and written by the library.
  *
  * @see https://docs.oasis-open.org/security/saml/v2.0/saml-core-2.0-os.pdf SAML core §1.2
  * @see https://docs.oasis-open.org/security/saml/v2.0/saml-metadata-2.0-os.pdf SAML metadata §2.1

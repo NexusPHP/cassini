@@ -567,7 +567,7 @@ final class HttpPostBindingTest extends TestCase
     }
 
     /**
-     * Builds the request that a user agent sends when it submits the form of the page.
+     * Builds the request sent by a user agent that submits the form of the page.
      */
     private function submit(string $page): ServerRequest
     {

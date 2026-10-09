@@ -75,7 +75,7 @@ $entity = $federation->entity('https://idp.example.com');
 
 `entity()` returns `null` if no entity has the identifier. It throws `XmlException` if more than one entity has the identifier, because you cannot know which entity is the correct one.
 
-## Get the certificates that you trust
+## Get the trusted certificates
 
 `certificates()` gives the certificates for one use. It includes the certificates of key descriptors that have no `use` attribute.
 
@@ -170,7 +170,7 @@ An entity can have roles that are not single sign-on roles. `EntityDescriptor` h
 | `authnAuthorityDescriptors` | Authentication authority |
 | `attributeAuthorityDescriptors` | Attribute authority |
 | `pdpDescriptors` | Policy decision point |
-| `otherRoleDescriptors` | A role that an extension defines with `xsi:type`, as an `Element` |
+| `otherRoleDescriptors` | A role defined by an extension with `xsi:type`, as an `Element` |
 
 `affiliationDescriptor` is not `null` if the entity owns an affiliation.
 
@@ -201,10 +201,10 @@ if (null !== $entity->validUntil && $entity->validUntil <= new DateTimeImmutable
 - A boolean attribute is not `true`, `false`, `1` or `0`.
 - `validUntil` is not a UTC `xs:dateTime` value.
 - `cacheDuration` is not an `xs:duration` value.
-- A child that the schema permits only one time occurs more than one time, for example two `<md:Organization>` elements.
+- A child permitted only one time by the schema occurs more than one time, for example two `<md:Organization>` elements.
 - A `<md:NameIDFormat>`, an `<md:AttributeProfile>`, an `<md:AffiliateMember>` or an `<md:AdditionalMetadataLocation>` has only white space.
 - An element that must contain only text contains child elements.
 
 `fromXml()` permits an empty text in the fields of a contact person and in each text that has an `xml:lang` attribute.
 
-`fromXml()` ignores the elements that the metadata schema does not define. `certificates()` does not give a certificate that OpenSSL cannot load, and it does not give a key from `<ds:KeyName>` or `<ds:KeyValue>`. Refer to the [metadata reference](../reference/metadata.md#parts-that-have-no-model).
+`fromXml()` ignores the elements not defined by the metadata schema. `certificates()` does not give a certificate that OpenSSL cannot load, and it does not give a key from `<ds:KeyName>` or `<ds:KeyValue>`. Refer to the [metadata reference](../reference/metadata.md#parts-that-have-no-model).

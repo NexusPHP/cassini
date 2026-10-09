@@ -109,7 +109,7 @@ Bindings section 3.5. Implements `MessageEncoderInterface` and `MessageDecoderIn
 | `DEFAULT_MAX_BYTES` | `262144` |
 | `SCRIPT_HASH` | `sha256-8lDeP0UDwCO6/RhblgeH/ctdBzjVpJxrXizsnIk3cEQ=` |
 
-A `DocumentLoader` that you make has its own limit. `new DocumentLoader()` has a limit of 4 MiB, not the default of the binding.
+Your own `DocumentLoader` has its own limit. `new DocumentLoader()` has a limit of 4 MiB, not the default of the binding.
 
 ### encode()
 
@@ -215,7 +215,7 @@ The binding parameters are `SAMLart` and `RelayState`.
 
 ### decode()
 
-For a `GET` request, `decode()` reads the query string as `HttpRedirectBinding::decode()` does. It decodes `SAMLart` with the URL encoding, so a `+` that the sender did not encode stays a `+`, and it decodes `RelayState` with the form encoding, so a `+` becomes a space. For a `POST` request, it reads the form as `HttpPostBinding::decode()` does. `decode()` ignores other parameters.
+For a `GET` request, `decode()` reads the query string as `HttpRedirectBinding::decode()` does. It decodes `SAMLart` with the URL encoding, so a `+` not encoded by the sender stays a `+`, and it decodes `RelayState` with the form encoding, so a `+` becomes a space. For a `POST` request, it reads the form as `HttpPostBinding::decode()` does. `decode()` ignores other parameters.
 
 `decode()` throws in these conditions:
 
@@ -403,7 +403,7 @@ The fault codes of SOAP 1.1 section 4.4.1. The `faultcode` text is the value wit
 
 ## InboundMessage
 
-A message that a binding received. The binding does not verify the message.
+A message received by a binding. The binding does not verify the message.
 
 | Property | Type | Default |
 |---|---|---|
@@ -414,7 +414,7 @@ A message that a binding received. The binding does not verify the message.
 
 `binding` is the case of `Nexus\Cassini\Protocol\Binding` for the binding that received the message.
 
-`relayState` is `null` if the binding received no relay state, or an empty one. `HttpRedirectBinding` reads the value with the form encoding, and a `+` in the value becomes a space. `HttpPostBinding` does the same when it reads the body. It does not change a value that the framework parsed.
+`relayState` is `null` if the binding received no relay state, or an empty one. `HttpRedirectBinding` reads the value with the form encoding, and a `+` in the value becomes a space. `HttpPostBinding` does the same when it reads the body. It does not change a value parsed by the framework.
 
 `querySignature` is `null` if the query string has no `Signature` parameter. It is not the XML signature of the message. `HttpPostBinding`, `SoapRequester` and `SoapResponder` do not set it.
 

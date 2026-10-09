@@ -19,7 +19,7 @@ use Nexus\Cassini\Xml\ElementBuilder;
 use Nexus\Cassini\Xml\XmlNamespace;
 
 /**
- * Means by which a relying party confirms the presenter of an assertion is its subject.
+ * Means of confirming that the presenter of an assertion is its subject.
  *
  * @see https://docs.oasis-open.org/security/saml/v2.0/saml-core-2.0-os.pdf SAML core §2.4.1.1
  */
