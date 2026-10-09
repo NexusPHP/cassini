@@ -187,22 +187,12 @@ final class HttpPostBindingTest extends TestCase
         self::assertStringNotContainsString('name="SAMLRequest"', $page);
     }
 
-    #[DataProvider('provideNoRelayStateLeavesTheControlOutCases')]
-    public function testNoRelayStateLeavesTheControlOut(?string $relayState): void
+    public function testNoRelayStateLeavesTheControlOut(): void
     {
-        $page = (string) $this->binding()->encode($this->authnRequest(), self::DESTINATION, $relayState)->getBody();
+        $page = (string) $this->binding()->encode($this->authnRequest(), self::DESTINATION, '')->getBody();
 
         self::assertStringNotContainsString('RelayState', $page);
-    }
-
-    /**
-     * @return iterable<string, array{?string}>
-     */
-    public static function provideNoRelayStateLeavesTheControlOutCases(): iterable
-    {
-        yield 'null' => [null];
-
-        yield 'empty' => [''];
+        self::assertSame($page, (string) $this->binding()->encode($this->authnRequest(), self::DESTINATION)->getBody());
     }
 
     public function testASignedMessageKeepsItsSignature(): void
@@ -211,11 +201,11 @@ final class HttpPostBindingTest extends TestCase
         $request = $this->authnRequest(self::DESTINATION);
         (new Signer())->sign($request, $keys->rsaPrivateKey());
 
-        $response = $this->binding()->encode($request, self::DESTINATION, 'token');
+        $response = $this->binding()->encode($request, self::DESTINATION, 'a"b<c>&\'d');
         $inbound = $this->binding()->decode($this->submit((string) $response->getBody()));
 
         self::assertSame(Binding::HttpPost, $inbound->binding);
-        self::assertSame('token', $inbound->relayState);
+        self::assertSame('a"b<c>&\'d', $inbound->relayState);
         self::assertNull($inbound->querySignature);
         self::assertSame((new Samples())->serialize($request), (new Samples())->serialize($inbound->message->node));
 

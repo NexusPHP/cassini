@@ -64,7 +64,7 @@ final readonly class SoapRequester
 
         $parts = parse_url($endpoint);
         $isHttp = \is_array($parts)
-            && isset($parts['host'])
+            && \array_key_exists('host', $parts)
             && \in_array(strtolower($parts['scheme'] ?? ''), ['http', 'https'], true);
 
         if (! $isHttp || preg_match('/\A[^\x00-\x20\x7F#\\\]*\z/u', $endpoint) !== 1) {

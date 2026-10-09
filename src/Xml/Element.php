@@ -340,6 +340,8 @@ final readonly class Element
     }
 
     /**
+     * @return ?int<0, max>
+     *
      * @throws XmlException
      */
     public function integerAttribute(string $name): ?int
@@ -350,6 +352,8 @@ final readonly class Element
     }
 
     /**
+     * @return int<0, max>
+     *
      * @throws XmlException
      */
     public function requireIntegerAttribute(string $name): int
@@ -553,6 +557,8 @@ final readonly class Element
     }
 
     /**
+     * @return int<0, max>
+     *
      * @throws XmlException
      */
     private function parseNonNegativeInteger(string $name, string $value): int
@@ -565,7 +571,10 @@ final readonly class Element
             ));
         }
 
-        return (int) $value;
+        $integer = (int) $value;
+        \assert($integer >= 0);
+
+        return $integer;
     }
 
     /**

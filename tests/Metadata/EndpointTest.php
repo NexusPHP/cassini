@@ -155,6 +155,22 @@ final class EndpointTest extends TestCase
         self::assertSame('https://sp.example.com/acs/return', $endpoint->responseLocation);
     }
 
+    public function testAnIndexAboveTheUnsignedShortRangeIsRefused(): void
+    {
+        $samples = new Samples();
+
+        self::assertSame(65535, IndexedEndpoint::fromXml($samples->element(
+            '<md:AssertionConsumerService index="65535" Binding="urn:oasis:names:tc:SAML:2.0:bindings:HTTP-POST" Location="https://sp.example.com/acs"/>',
+        ))->index);
+
+        $this->expectException(XmlException::class);
+        $this->expectExceptionMessage('Attribute "index" of <md:AssertionConsumerService> must not exceed 65535.');
+
+        IndexedEndpoint::fromXml($samples->element(
+            '<md:AssertionConsumerService index="65536" Binding="urn:oasis:names:tc:SAML:2.0:bindings:HTTP-POST" Location="https://sp.example.com/acs"/>',
+        ));
+    }
+
     public function testIndexedEndpointToXml(): void
     {
         $samples = new Samples();

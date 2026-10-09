@@ -47,24 +47,23 @@ final readonly class HttpRedirectBinding extends AbstractUserAgentBinding implem
     ];
 
     public function __construct(
-        private ResponseFactoryInterface $responseFactory,
+        ResponseFactoryInterface $responseFactory,
         #[\SensitiveParameter]
         private ?PrivateKey $signingKey = null,
         private SignatureAlgorithm $signatureAlgorithm = SignatureAlgorithm::RsaSha256,
-        DocumentLoader $loader = new DocumentLoader(self::DEFAULT_MAX_BYTES),
+        private DocumentLoader $loader = new DocumentLoader(self::DEFAULT_MAX_BYTES),
     ) {
-        parent::__construct($loader);
+        parent::__construct($responseFactory);
     }
 
     /**
      * Returns a 302 response, with any XML signature of the message left out of the query string.
      */
     #[\Override]
-    public function encode(\DOMElement $message, string $destination, ?string $relayState = null): ResponseInterface
+    public function encode(\DOMElement $message, string $destination, string $relayState = ''): ResponseInterface
     {
         $parameter = $this->outboundParameter($message);
-        $this->assertDestination($destination);
-        $separator = $this->separator($destination);
+        $this->assertDestination($destination, self::PARAMETER_NAMES);
         $copy = $message->ownerDocument?->cloneNode(true);
         \assert($copy instanceof \DOMDocument);
         $root = $copy->documentElement;
@@ -79,7 +78,7 @@ final readonly class HttpRedirectBinding extends AbstractUserAgentBinding implem
         \assert(\is_string($deflated));
         $query = \sprintf('%s=%s', $parameter->value, rawurlencode(base64_encode($deflated)));
 
-        if (null !== $relayState && '' !== $relayState) {
+        if ('' !== $relayState) {
             $query = \sprintf('%s&%s=%s', $query, self::RELAY_STATE, rawurlencode($relayState));
         }
 
@@ -92,11 +91,7 @@ final readonly class HttpRedirectBinding extends AbstractUserAgentBinding implem
             ));
         }
 
-        return $this->responseFactory->createResponse(302)
-            ->withHeader('Location', \sprintf('%s%s%s', $destination, $separator, $query))
-            ->withHeader('Cache-Control', 'no-cache, no-store')
-            ->withHeader('Pragma', 'no-cache')
-        ;
+        return $this->redirectResponse($destination, $query);
     }
 
     #[\Override]
@@ -106,12 +101,9 @@ final readonly class HttpRedirectBinding extends AbstractUserAgentBinding implem
             throw new BindingException('An HTTP-Redirect message must arrive in a GET request.');
         }
 
-        // PSR-7 URIs may re-encode the query, and the signature covers it as the sender encoded it.
-        $query = $request->getServerParams()['QUERY_STRING'] ?? '';
-        $query = \is_string($query) && '' !== $query ? $query : $request->getUri()->getQuery();
-        $parameters = $this->rawParameters($query, self::PARAMETER_NAMES);
-        $isRequest = isset($parameters[MessageParameter::Request->value]);
-        $isResponse = isset($parameters[MessageParameter::Response->value]);
+        $parameters = $this->queryParameters($request, self::PARAMETER_NAMES);
+        $isRequest = \array_key_exists(MessageParameter::Request->value, $parameters);
+        $isResponse = \array_key_exists(MessageParameter::Response->value, $parameters);
 
         if ($isRequest === $isResponse) {
             throw new BindingException('The query string must hold one SAMLRequest or one SAMLResponse parameter.');
@@ -122,7 +114,8 @@ final readonly class HttpRedirectBinding extends AbstractUserAgentBinding implem
         }
 
         $parameter = $isRequest ? MessageParameter::Request : MessageParameter::Response;
-        $message = $this->parse($parameter, $this->inflate($parameter, $parameters[$parameter->value]));
+        $xml = $this->inflate($parameter, $parameters[$parameter->value]);
+        $message = $this->message($parameter, $this->loader->load($xml));
 
         // SAML bindings §3.4.4.1: the sender removes the XML signature of the message.
         $message->forbidChild(XmlNamespace::Signature, 'Signature', 'must not arrive over HTTP-Redirect');
@@ -134,25 +127,6 @@ final readonly class HttpRedirectBinding extends AbstractUserAgentBinding implem
             '' === $relayState ? null : $relayState,
             $this->querySignature($parameter, $parameters),
         );
-    }
-
-    /**
-     * @throws BindingException
-     */
-    private function separator(string $destination): string
-    {
-        $query = (string) parse_url($destination, \PHP_URL_QUERY);
-        $held = array_key_first($this->rawParameters($query, self::PARAMETER_NAMES));
-
-        if (null !== $held) {
-            throw new BindingException(\sprintf('The destination must not hold the %s parameter.', $held));
-        }
-
-        if (! str_contains($destination, '?')) {
-            return '?';
-        }
-
-        return str_ends_with($destination, '?') || str_ends_with($destination, '&') ? '' : '&';
     }
 
     /**
@@ -210,11 +184,14 @@ final readonly class HttpRedirectBinding extends AbstractUserAgentBinding implem
      */
     private function querySignature(MessageParameter $parameter, array $parameters): ?RedirectSignature
     {
-        if (isset($parameters[self::SIGNATURE]) !== isset($parameters[self::SIGNATURE_ALGORITHM])) {
+        $isSigned = \array_key_exists(self::SIGNATURE, $parameters);
+        $hasAlgorithm = \array_key_exists(self::SIGNATURE_ALGORITHM, $parameters);
+
+        if ($isSigned !== $hasAlgorithm) {
             throw new BindingException('The Signature and SigAlg query parameters must arrive together.');
         }
 
-        if (! isset($parameters[self::SIGNATURE])) {
+        if (! $isSigned) {
             return null;
         }
 
@@ -231,7 +208,7 @@ final readonly class HttpRedirectBinding extends AbstractUserAgentBinding implem
         $signed = [];
 
         foreach ([$parameter->value, self::RELAY_STATE, self::SIGNATURE_ALGORITHM] as $name) {
-            if (isset($parameters[$name])) {
+            if (\array_key_exists($name, $parameters)) {
                 $signed[] = \sprintf('%s=%s', $name, $parameters[$name]);
             }
         }

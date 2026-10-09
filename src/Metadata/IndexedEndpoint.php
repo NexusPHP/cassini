@@ -26,6 +26,7 @@ use Nexus\Cassini\Xml\ElementBuilder;
 final readonly class IndexedEndpoint extends Endpoint
 {
     /**
+     * @param int<0, 65535>         $index
      * @param list<Element>         $content
      * @param array<string, string> $otherAttributes Values keyed by `{namespace}localName`
      */
@@ -47,8 +48,18 @@ final readonly class IndexedEndpoint extends Endpoint
     #[\Override]
     public static function fromXml(Element $element): self
     {
+        $index = $element->requireIntegerAttribute('index');
+
+        // SAML metadata §2.2.3: the index is an xs:unsignedShort.
+        if ($index > 65535) {
+            throw new XmlException(\sprintf(
+                'Attribute "index" of <%s> must not exceed 65535.',
+                $element->node->nodeName,
+            ));
+        }
+
         return new self(
-            $element->requireIntegerAttribute('index'),
+            $index,
             $element->requireEnumAttribute('Binding', Binding::class),
             $element->requireAttribute('Location'),
             $element->booleanAttribute('isDefault'),

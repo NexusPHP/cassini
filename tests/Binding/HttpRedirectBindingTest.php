@@ -189,6 +189,14 @@ final class HttpRedirectBindingTest extends TestCase
         }
     }
 
+    public function testADestinationThatHoldsABindingParameterIsRefusedBeforeSigning(): void
+    {
+        $this->expectException(BindingException::class);
+        $this->expectExceptionMessage('The destination must not hold the SAMLRequest parameter.');
+
+        $this->binding((new Keys())->rsaPrivateKey())->encode($this->authnRequest(), 'https://idp.example.com/sso?SAMLRequest=x');
+    }
+
     public function testTheRelayStateIsUrlEncoded(): void
     {
         $location = $this->binding()
@@ -561,6 +569,8 @@ final class HttpRedirectBindingTest extends TestCase
         yield 'a leading space' => ['RelayState', '%20RelayState'];
 
         yield 'a leading plus sign' => ['SigAlg', '+SigAlg'];
+
+        yield 'a NUL tail' => ['RelayState', 'RelayState%00x'];
     }
 
     public function testAParameterOutsideTheBindingMayRepeat(): void

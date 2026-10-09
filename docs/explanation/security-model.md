@@ -101,6 +101,24 @@ When `decode()` reads the body, it uses the same rules as the HTTP-Redirect bind
 
 The XML parser uses much processor time for some large documents. A message of 1 MiB with many short attributes on one element uses approximately 40 seconds, and a message of 256 KiB approximately 2 seconds, before a signature check is possible. The default size limit of the binding is 256 KiB, and a message from an identity provider is usually smaller than 150 KiB. The limit applies to the decoded message. Set a limit for the size of the request body and for the time of the request in your server.
 
+## Artifacts
+
+The HTTP-Artifact binding sends a reference through the user agent, and the message goes over SOAP between the two parties. The user agent does not see the message, and the message does not need a signature for the transport. The security of the binding is in the artifact and in the resolution step (bindings section 3.6.5.2).
+
+The message handle of an artifact is 20 bytes from `random_bytes()`. An attacker cannot guess a handle that is in use. `Artifact::fromIssuer()` makes the handle, and the constructor of `Artifact` is private, so the library gives no way to set the handle from other data.
+
+The artifact is for one use. The issuer removes the message from its storage when it returns the message. The library does not have the storage, and your `take()` operation must be atomic, so that two resolution requests at the same time do not both get the message.
+
+An artifact names its issuer with a hash of the entity ID. The receiver must accept only the issuers that it knows, and must get the endpoint of the resolution service from their metadata. An unknown source ID gives an attacker a resolution endpoint of their choice, and the receiver would send a signed `ArtifactResolve` to it.
+
+The issuer must authenticate the requester before it returns a message that is for one receiver. The XML signature of the `ArtifactResolve` or a TLS client certificate authenticates the requester. The issuer must return the status `Success` and no message when the artifact is not valid, is unknown or is used, so that a requester cannot find which handles are in use.
+
+An artifact is a bearer reference. An attacker who gets an artifact can send it to the receiver from their own user agent before the user does, and the receiver then resolves it and signs the attacker in as the user. TLS on each connection of the user agent keeps the artifact secret (bindings section 3.6.5.2). The receiver records each artifact that it receives before it resolves the artifact, and refuses an artifact that it recorded. The record also blocks an artifact whose resolution failed. The receiver records the canonical text from `toBase64()`, because `decode()` accepts more than one spelling of the same artifact.
+
+The relay state travels beside the artifact without protection. An attacker who has two valid responses can swap their relay states (bindings section 3.6.5.2). Do not put sensitive state in the relay state, and bind the state to the message that the resolution returns.
+
+`decode()` refuses an artifact that does not have the type `0x0004` and the length of 44 bytes, so that the source ID and the message handle always have the lengths that the specification gives. `decode()` reads a query string and a form with the rules of the HTTP-Redirect and HTTP-POST bindings for a repeated parameter and for a name that PHP reads as a different name, which includes a name with an encoded NUL character.
+
 ## Messages over SOAP
 
 The SOAP binding has no user agent between the parties. The SOAP classes do not authenticate the peer. Two mechanisms authenticate it (bindings section 3.1.2.2): the XML signature of the message, or TLS with a certificate from the metadata of the peer. A server certificate authenticates a responder to a requester, and it never authenticates a requester. A SOAP endpoint of an identity provider is public.

@@ -14,20 +14,48 @@ declare(strict_types=1);
 namespace Nexus\Cassini\Binding;
 
 use Nexus\Cassini\Exception\BindingException;
-use Nexus\Cassini\Exception\XmlException;
-use Nexus\Cassini\Xml\DocumentLoader;
 use Nexus\Cassini\Xml\Element;
+use Psr\Http\Message\ResponseFactoryInterface;
+use Psr\Http\Message\ResponseInterface;
+use Psr\Http\Message\ServerRequestInterface;
+use Psr\Http\Message\StreamFactoryInterface;
 
 /**
- * Binding that carries a SAML protocol message in a parameter through the user agent.
+ * Binding that carries its parameters through the user agent, in a query string or in a form.
  *
  * @internal
  */
 abstract readonly class AbstractUserAgentBinding
 {
-    protected const string RELAY_STATE = 'RelayState';
+    /**
+     * Content security policy source of the script that submits a form.
+     */
+    public const string SCRIPT_HASH = 'sha256-8lDeP0UDwCO6/RhblgeH/ctdBzjVpJxrXizsnIk3cEQ=';
 
-    public function __construct(protected DocumentLoader $loader)
+    protected const string RELAY_STATE = 'RelayState';
+    private const string SCRIPT = 'document.forms[0].submit();';
+    private const string CONTROL = '<input type="hidden" name="%s" value="%s"/>';
+    private const string PAGE = <<<'HTML'
+        <!DOCTYPE html>
+        <html xmlns="http://www.w3.org/1999/xhtml" xml:lang="en" lang="en">
+        <head>
+        <meta http-equiv="Content-Type" content="text/html; charset=UTF-8"/>
+        <title>Continue</title>
+        </head>
+        <body>
+        <form method="post" action="%s">
+        <div>
+        %s
+        </div>
+        <p>If this page stays open, select Continue.</p>
+        <p><input type="submit" value="Continue"/></p>
+        </form>
+        <script type="text/javascript">%s</script>
+        </body>
+        </html>
+        HTML;
+
+    public function __construct(protected ResponseFactoryInterface $responseFactory)
     {
     }
 
@@ -46,18 +74,26 @@ abstract readonly class AbstractUserAgentBinding
     }
 
     /**
+     * @param list<string> $names Parameter names that the destination must not hold already
+     *
      * @throws BindingException
      */
-    protected function assertDestination(string $destination): void
+    protected function assertDestination(string $destination, array $names = []): void
     {
         $parts = parse_url($destination);
         $isHttp = \is_array($parts)
-            && isset($parts['host'])
+            && \array_key_exists('host', $parts)
             && \in_array(strtolower($parts['scheme'] ?? ''), ['http', 'https'], true);
 
         // Browsers drop control characters and read a backslash as a slash, so the host can differ from parse_url().
-        if (! $isHttp || preg_match('/\A[^\x00-\x20\x7F#\\\]*\z/u', $destination) !== 1) {
+        if (! $isHttp || preg_match('/\A[^\x00-\x20\x7F#\\\\\x{FFFE}\x{FFFF}]*\z/u', $destination) !== 1) {
             throw new BindingException('The destination must be an absolute http or https URL without a fragment.');
+        }
+
+        $held = array_key_first($this->rawParameters($parts['query'] ?? '', $names));
+
+        if (null !== $held) {
+            throw new BindingException(\sprintf('The destination must not hold the %s parameter.', $held));
         }
     }
 
@@ -77,46 +113,123 @@ abstract readonly class AbstractUserAgentBinding
     }
 
     /**
+     * Returns a 302 response to the destination with the query appended, under the cache headers of the bindings.
+     */
+    protected function redirectResponse(string $destination, string $query): ResponseInterface
+    {
+        if (! str_contains($destination, '?')) {
+            $separator = '?';
+        } else {
+            $separator = str_ends_with($destination, '?') || str_ends_with($destination, '&') ? '' : '&';
+        }
+
+        return $this->responseFactory->createResponse(302)
+            ->withHeader('Location', \sprintf('%s%s%s', $destination, $separator, $query))
+            ->withHeader('Cache-Control', 'no-cache, no-store')
+            ->withHeader('Pragma', 'no-cache')
+        ;
+    }
+
+    /**
+     * Returns a 200 response with a form that submits itself to the destination, under a policy that permits only
+     * its script.
+     *
+     * @param array<string, string> $controls Values of the hidden controls keyed by name
+     *
+     * @throws BindingException
+     */
+    protected function formResponse(
+        StreamFactoryInterface $streamFactory,
+        string $destination,
+        array $controls,
+        string $relayState,
+    ): ResponseInterface {
+        if ('' !== $relayState) {
+            // An HTML form cannot return a control character, a line break or a non-character unchanged.
+            if (preg_match('/\A[^\x00-\x1F\x7F\x{FFFE}\x{FFFF}]*\z/u', $relayState) !== 1) {
+                throw new BindingException('The relay state must be UTF-8 text without control characters.');
+            }
+
+            $controls[self::RELAY_STATE] = $relayState;
+        }
+
+        $inputs = [];
+
+        foreach ($controls as $name => $value) {
+            $inputs[] = \sprintf(self::CONTROL, $name, htmlspecialchars($value, \ENT_QUOTES, 'UTF-8'));
+        }
+
+        $page = \sprintf(
+            self::PAGE,
+            htmlspecialchars($destination, \ENT_QUOTES, 'UTF-8'),
+            implode("\n", $inputs),
+            self::SCRIPT,
+        );
+        $policy = \sprintf('default-src \'none\'; script-src \'%s\'', self::SCRIPT_HASH);
+
+        return $this->responseFactory->createResponse()
+            ->withHeader('Content-Type', 'text/html; charset=UTF-8')
+            ->withHeader('Content-Security-Policy', $policy)
+            ->withHeader('Cache-Control', 'no-cache, no-store')
+            ->withHeader('Pragma', 'no-cache')
+            ->withBody($streamFactory->createStream($page))
+        ;
+    }
+
+    /**
      * @param list<string> $names
      *
      * @return array<string, string> Values of the named parameters as received, still URL-encoded
      *
      * @throws BindingException
      */
-    protected function rawParameters(string $query, array $names): array
+    protected function queryParameters(ServerRequestInterface $request, array $names): array
     {
-        $parameters = [];
+        // PSR-7 URIs may re-encode the query, and a query signature covers it as the sender encoded it.
+        $query = $request->getServerParams()['QUERY_STRING'] ?? '';
+        $query = \is_string($query) && '' !== $query ? $query : $request->getUri()->getQuery();
 
-        foreach (explode('&', $query) as $pair) {
-            $parts = explode('=', $pair, 2);
-            // PHP reads an encoded name, a leading space and an array suffix as the plain name.
-            $name = explode('[', ltrim(urldecode($parts[0])))[0];
+        return $this->rawParameters($query, $names);
+    }
 
-            if (! \in_array($name, $names, true)) {
-                continue;
-            }
+    /**
+     * @param list<string> $names
+     *
+     * @return array<string, string> Values of the named controls that are not empty
+     *
+     * @throws BindingException
+     */
+    protected function formControls(ServerRequestInterface $request, array $names): array
+    {
+        $body = $request->getParsedBody();
 
-            if ($parts[0] !== $name) {
-                throw new BindingException(\sprintf('Parameter %s has an ambiguous spelling.', $name));
-            }
-
-            if (isset($parameters[$name])) {
-                throw new BindingException(\sprintf('Parameter %s is repeated.', $name));
-            }
-
-            $parameters[$name] = $parts[1] ?? '';
+        if (! \is_array($body) || [] === $body) {
+            $body = array_map(urldecode(...), $this->rawParameters((string) $request->getBody(), $names));
         }
 
-        return $parameters;
+        $controls = [];
+
+        foreach ($names as $name) {
+            $value = $body[$name] ?? '';
+
+            if (! \is_string($value)) {
+                throw new BindingException(\sprintf('Form control %s must hold one value.', $name));
+            }
+
+            if ('' !== $value) {
+                $controls[$name] = $value;
+            }
+        }
+
+        return $controls;
     }
 
     /**
      * @throws BindingException
-     * @throws XmlException
      */
-    protected function parse(MessageParameter $parameter, string $xml): Element
+    protected function message(MessageParameter $parameter, \DOMDocument $document): Element
     {
-        $root = $this->loader->load($xml)->documentElement;
+        $root = $document->documentElement;
         \assert($root instanceof \DOMElement);
 
         if (MessageParameter::fromMessage($root) !== $parameter) {
@@ -128,5 +241,40 @@ abstract readonly class AbstractUserAgentBinding
         }
 
         return new Element($root);
+    }
+
+    /**
+     * @param list<string> $names
+     *
+     * @return array<string, string> Values of the named parameters as received, still URL-encoded
+     *
+     * @throws BindingException
+     */
+    private function rawParameters(string $query, array $names): array
+    {
+        $parameters = [];
+
+        for ($pair = strtok($query, '&'); false !== $pair; $pair = strtok('&')) {
+            $parts = explode('=', $pair, 2);
+            // PHP reads an encoded name, a leading space, an array suffix and a NUL tail as the plain name.
+            $decoded = ltrim(urldecode($parts[0]));
+            $name = substr($decoded, 0, strcspn($decoded, "[\0"));
+
+            if (! \in_array($name, $names, true)) {
+                continue;
+            }
+
+            if ($parts[0] !== $name) {
+                throw new BindingException(\sprintf('Parameter %s has an ambiguous spelling.', $name));
+            }
+
+            if (\array_key_exists($name, $parameters)) {
+                throw new BindingException(\sprintf('Parameter %s is repeated.', $name));
+            }
+
+            $parameters[$name] = $parts[1] ?? '';
+        }
+
+        return $parameters;
     }
 }

@@ -310,7 +310,7 @@ final class SsoDescriptorTest extends TestCase
     }
 
     /**
-     * @param non-empty-list<array{int, ?bool}> $endpoints
+     * @param non-empty-list<array{int<0, 65535>, ?bool}> $endpoints
      */
     #[DataProvider('provideDefaultAssertionConsumerServiceCases')]
     public function testDefaultAssertionConsumerService(array $endpoints, int $expectedIndex): void
@@ -329,7 +329,7 @@ final class SsoDescriptorTest extends TestCase
     }
 
     /**
-     * @return iterable<string, array{non-empty-list<array{int, ?bool}>, int}>
+     * @return iterable<string, array{non-empty-list<array{int<0, 65535>, ?bool}>, int}>
      */
     public static function provideDefaultAssertionConsumerServiceCases(): iterable
     {

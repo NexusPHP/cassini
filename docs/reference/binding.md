@@ -4,13 +4,13 @@ Namespace: `Nexus\Cassini\Binding`
 
 The bindings use the PSR-7 messages and the PSR-17 factories. `SoapRequester` also uses a PSR-18 client.
 
-A binding that sends a message through the user agent is one class with the name `*Binding`, and it implements `MessageEncoderInterface` and `MessageDecoderInterface`. A binding without a user agent has one class for each role of the specification, such as `SoapRequester` and `SoapResponder`.
+A binding that sends a message through the user agent is one class with the name `*Binding`, and it implements `MessageEncoderInterface` and `MessageDecoderInterface`. `HttpArtifactBinding` sends an artifact in place of the message, and it has `encode()`, `encodeForm()` and `decode()` without the interfaces. A binding without a user agent has one class for each role of the specification, such as `SoapRequester` and `SoapResponder`.
 
 ## MessageEncoderInterface
 
 | Method | Returns | Description |
 |---|---|---|
-| `encode(DOMElement $message, string $destination, ?string $relayState = null)` | `ResponseInterface` | The HTTP response that makes the user agent deliver the message to `$destination`. `$message` is the document element of a finished message. Throws `ExceptionInterface`. |
+| `encode(DOMElement $message, string $destination, string $relayState = '')` | `ResponseInterface` | The HTTP response that makes the user agent deliver the message to `$destination`. `$message` is the document element of a finished message. Throws `ExceptionInterface`. |
 
 ## MessageDecoderInterface
 
@@ -47,7 +47,7 @@ The `Location` header contains the destination, then the binding parameters. If 
 | Parameter | Condition |
 |---|---|
 | `SAMLRequest` or `SAMLResponse` | Always. Refer to `MessageParameter`. |
-| `RelayState` | `$relayState` is not `null` and is not empty. |
+| `RelayState` | `$relayState` is not empty. |
 | `SigAlg` | The binding has a `signingKey`. |
 | `Signature` | The binding has a `signingKey`. |
 
@@ -133,7 +133,7 @@ The form has these hidden controls:
 | Control | Condition |
 |---|---|
 | `SAMLRequest` or `SAMLResponse` | Always. The value is the base64 text of the message. Refer to `MessageParameter`. |
-| `RelayState` | `$relayState` is not `null` and is not empty. |
+| `RelayState` | `$relayState` is not empty. |
 
 `encode()` does not change `$message`. An XML signature stays in the element. Sign the element before you call `encode()`.
 
@@ -176,6 +176,92 @@ The `maxBytes` value of the loader applies to the decoded message. It does not a
 If the framework parsed the body, the controls are as PHP read them. PHP keeps the last value of a repeated control.
 
 `decode()` does not verify the XML signature of the message. Use `SignatureVerifier`.
+
+## HttpArtifactBinding
+
+Bindings section 3.6. The binding carries an `Artifact`, not a message, and it does not implement the interfaces.
+
+| Constructor parameter | Type | Default |
+|---|---|---|
+| `responseFactory` | `ResponseFactoryInterface` | |
+| `streamFactory` | `StreamFactoryInterface` | |
+
+| Constant | Value |
+|---|---|
+| `ARTIFACT` | `SAMLart` |
+| `SCRIPT_HASH` | `sha256-8lDeP0UDwCO6/RhblgeH/ctdBzjVpJxrXizsnIk3cEQ=` |
+
+The binding parameters are `SAMLart` and `RelayState`.
+
+| Method | Returns | Description |
+|---|---|---|
+| `encode(Artifact $artifact, string $destination, string $relayState = '')` | `ResponseInterface` | A `302` response with the artifact in the query string of the `Location` header (section 3.6.3.2). |
+| `encodeForm(Artifact $artifact, string $destination, string $relayState = '')` | `ResponseInterface` | A `200` response with a form that submits the artifact (section 3.6.3.3). |
+| `decode(ServerRequestInterface $request)` | `InboundArtifact` | The artifact of a `GET` or a `POST` request. `decode()` reads only the request and does not resolve the artifact. |
+
+### encode()
+
+`encode()` writes the `Location` header as `HttpRedirectBinding` does, with `SAMLart` in place of the message parameter. The response has the headers `Cache-Control: no-cache, no-store` and `Pragma: no-cache`. `encode()` leaves `RelayState` out if `$relayState` is empty.
+
+`encode()` throws `BindingException` if `$destination` is not an absolute `http` or `https` URL, or if it has a fragment, a backslash, a space, a control character, text that is not UTF-8, or a binding parameter.
+
+`encode()` and `encodeForm()` do not apply the 80-byte limit of section 3.6.3.1 to the relay state.
+
+### encodeForm()
+
+`encodeForm()` returns the page and the headers of `HttpPostBinding::encode()`, with the hidden control `SAMLart` in place of the message control. `SCRIPT_HASH` is the same value as `HttpPostBinding::SCRIPT_HASH`.
+
+`encodeForm()` throws `BindingException` in the conditions of `encode()`, with the exception of a binding parameter in the destination, and if `$relayState` has a control character, a line break or text that is not UTF-8.
+
+### decode()
+
+For a `GET` request, `decode()` reads the query string as `HttpRedirectBinding::decode()` does. It decodes `SAMLart` with the URL encoding, so a `+` that the sender did not encode stays a `+`, and it decodes `RelayState` with the form encoding, so a `+` becomes a space. For a `POST` request, it reads the form as `HttpPostBinding::decode()` does. `decode()` ignores other parameters.
+
+`decode()` throws in these conditions:
+
+| Condition | Exception |
+|---|---|
+| The method of the request is not `GET` or `POST` | `BindingException` |
+| `decode()` reads a query string or the body, and a binding parameter occurs more than one time, or its name is URL-encoded, starts with a space, has an array suffix, or has a NUL character | `BindingException` |
+| `SAMLart` or `RelayState` is not one text value in the parsed body | `BindingException` |
+| The request has no `SAMLart` value | `BindingException` |
+| The artifact is not the base64 text of 44 bytes, or its type code is not `0x0004`. Refer to `Artifact::fromBase64()`. | `BindingException` |
+
+If the framework parsed the body, the controls are as PHP read them. PHP keeps the last value of a repeated control.
+
+## Artifact
+
+An artifact of type `0x0004` (bindings section 3.6.4), the type that SAML 2.0 defines.
+
+| Property | Type | Description |
+|---|---|---|
+| `endpointIndex` | `int<0, 65535>` | The `index` of the `ArtifactResolutionService` of the issuer. |
+| `sourceId` | `string` | 20 bytes, the SHA-1 hash of the entity ID of the issuer. |
+| `messageHandle` | `string` | 20 bytes, the reference to the message. |
+
+| Method | Returns | Description |
+|---|---|---|
+| `fromIssuer(string $entityId, int $endpointIndex)` | `Artifact` | An artifact with the `sourceId` of `$entityId` and a random `messageHandle` from `random_bytes()`. |
+| `fromBase64(string $artifact)` | `Artifact` | The artifact of the base64 text, such as the text of `<samlp:Artifact>`. |
+| `isIssuedBy(string $entityId)` | `bool` | `true` if `sourceId` is the hash of `$entityId`. |
+| `toBase64()` | `string` | The base64 text of the artifact. |
+
+The constructor is private. `fromIssuer()` and `fromBase64()` are the only ways to make an artifact, and the lengths of `sourceId` and `messageHandle` are always 20 bytes.
+
+`fromBase64()` ignores white space in the text. It throws `BindingException` if the text is not valid base64, does not start with the type code `0x0004`, or does not decode to 44 bytes. It accepts more than one spelling of the same artifact, such as text without padding, and `toBase64()` returns the canonical text.
+
+`fromIssuer()` does not check `$endpointIndex`. Give it the `index` of an `IndexedEndpoint`, which `fromXml()` limits to 65535.
+
+## InboundArtifact
+
+An artifact that `HttpArtifactBinding` received. The binding does not resolve the artifact.
+
+| Property | Type | Default |
+|---|---|---|
+| `artifact` | `Artifact` | |
+| `relayState` | `?string` | `null` |
+
+`relayState` is `null` if the request had no relay state, or an empty one. The binding reads the value with the form encoding, and a `+` in a query string becomes a space.
 
 ## SoapRequester
 

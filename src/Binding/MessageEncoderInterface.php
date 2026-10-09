@@ -28,5 +28,5 @@ interface MessageEncoderInterface
      *
      * @throws ExceptionInterface
      */
-    public function encode(\DOMElement $message, string $destination, ?string $relayState = null): ResponseInterface;
+    public function encode(\DOMElement $message, string $destination, string $relayState = ''): ResponseInterface;
 }
