@@ -256,6 +256,40 @@ final class SignatureVerifierTest extends TestCase
         yield 'digest' => ['DigestMethod', 'Digest algorithm "urn:bogus" is not supported.'];
     }
 
+    #[DataProvider('provideAnUnknownAlgorithmIsQuotedWithoutControlCharactersCases')]
+    public function testAnUnknownAlgorithmIsQuotedWithoutControlCharacters(string $localName, string $message): void
+    {
+        $response = $this->signedResponse();
+        $algorithm = "urn:x\n2026-10-24 CRIT forged\x01";
+
+        if ('Transform' === $localName) {
+            $this->appendTransform($response, $algorithm);
+        } else {
+            $this->signatureChild($response, $localName)->setAttribute('Algorithm', $algorithm);
+        }
+
+        $this->expectException(UnsupportedAlgorithmException::class);
+        $this->expectExceptionMessage($message);
+
+        (new SignatureVerifier())->verify($response, [(new Keys())->rsaCertificate()]);
+    }
+
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public static function provideAnUnknownAlgorithmIsQuotedWithoutControlCharactersCases(): iterable
+    {
+        $quoted = 'urn:x\n2026-10-24 CRIT forged\001';
+
+        yield 'canonicalization' => ['CanonicalizationMethod', \sprintf('Canonicalization method "%s" is not supported.', $quoted)];
+
+        yield 'signature' => ['SignatureMethod', \sprintf('Signature algorithm "%s" is not supported.', $quoted)];
+
+        yield 'digest' => ['DigestMethod', \sprintf('Digest algorithm "%s" is not supported.', $quoted)];
+
+        yield 'transform' => ['Transform', \sprintf('Transform "%s" is not allowed in a SAML signature.', $quoted)];
+    }
+
     public function testRejectsMultipleSignatures(): void
     {
         $response = $this->signedResponse();

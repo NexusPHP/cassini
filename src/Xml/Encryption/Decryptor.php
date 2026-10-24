@@ -64,7 +64,10 @@ final readonly class Decryptor
         $type = $encrypted->attribute('Type');
 
         if (null !== $type && Encryptor::TYPE_ELEMENT !== $type) {
-            throw new EncryptionException(\sprintf('Encrypted data of type "%s" is not supported.', $type));
+            throw new EncryptionException(\sprintf(
+                'Encrypted data of type "%s" is not supported.',
+                addcslashes($type, "\0..\37\177"),
+            ));
         }
 
         $dataAlgorithm = $this->dataAlgorithm($encrypted);
@@ -86,7 +89,7 @@ final readonly class Decryptor
     {
         $uri = $encrypted->requireChild(XmlNamespace::Encryption, 'EncryptionMethod')->requireAttribute('Algorithm');
         $algorithm = DataEncryptionAlgorithm::tryFrom($uri) ?? throw new UnsupportedAlgorithmException(
-            \sprintf('Data encryption algorithm "%s" is not supported.', $uri),
+            \sprintf('Data encryption algorithm "%s" is not supported.', addcslashes($uri, "\0..\37\177")),
         );
         $this->policy->assertDataAlgorithmAllowed($algorithm);
 
@@ -128,7 +131,10 @@ final readonly class Decryptor
                 }
             }
 
-            throw new EncryptionException(\sprintf('No <xenc:EncryptedKey> with Id "%s" was supplied.', $target));
+            throw new EncryptionException(\sprintf(
+                'No <xenc:EncryptedKey> with Id "%s" was supplied.',
+                addcslashes($target, "\0..\37\177"),
+            ));
         }
 
         return match (\count($candidates)) {
@@ -182,14 +188,17 @@ final readonly class Decryptor
     {
         $uri = $encryptionMethod->requireAttribute('Algorithm');
         $algorithm = KeyTransportAlgorithm::tryFrom($uri) ?? throw new UnsupportedAlgorithmException(
-            \sprintf('Key transport algorithm "%s" is not supported.', $uri),
+            \sprintf('Key transport algorithm "%s" is not supported.', addcslashes($uri, "\0..\37\177")),
         );
         $this->policy->assertKeyTransportAlgorithmAllowed($algorithm);
 
         $digest = $encryptionMethod->child(XmlNamespace::Signature, 'DigestMethod')?->requireAttribute('Algorithm');
 
         if (null !== $digest && $algorithm->digestAlgorithm()->value !== $digest) {
-            throw new UnsupportedAlgorithmException(\sprintf('OAEP digest "%s" is not supported.', $digest));
+            throw new UnsupportedAlgorithmException(\sprintf(
+                'OAEP digest "%s" is not supported.',
+                addcslashes($digest, "\0..\37\177"),
+            ));
         }
 
         $maskGeneration = $encryptionMethod->child(XmlNamespace::Encryption11, 'MGF')?->requireAttribute('Algorithm');
@@ -197,7 +206,7 @@ final readonly class Decryptor
         if (null !== $maskGeneration && KeyTransportAlgorithm::MGF1_SHA1 !== $maskGeneration) {
             throw new UnsupportedAlgorithmException(\sprintf(
                 'OAEP mask generation function "%s" is not supported.',
-                $maskGeneration,
+                addcslashes($maskGeneration, "\0..\37\177"),
             ));
         }
 

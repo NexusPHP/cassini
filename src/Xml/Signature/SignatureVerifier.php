@@ -127,7 +127,7 @@ final readonly class SignatureVerifier
     private function canonicalizationMethod(string $uri): CanonicalizationMethod
     {
         return CanonicalizationMethod::tryFrom($uri) ?? throw new UnsupportedAlgorithmException(
-            \sprintf('Canonicalization method "%s" is not supported.', $uri),
+            \sprintf('Canonicalization method "%s" is not supported.', addcslashes($uri, "\0..\37\177")),
         );
     }
 
@@ -138,7 +138,7 @@ final readonly class SignatureVerifier
     {
         $uri = $signatureMethod->requireAttribute('Algorithm');
         $algorithm = SignatureAlgorithm::tryFrom($uri) ?? throw new UnsupportedAlgorithmException(
-            \sprintf('Signature algorithm "%s" is not supported.', $uri),
+            \sprintf('Signature algorithm "%s" is not supported.', addcslashes($uri, "\0..\37\177")),
         );
         $this->policy->assertSignatureAlgorithmAllowed($algorithm);
 
@@ -152,7 +152,7 @@ final readonly class SignatureVerifier
     {
         $uri = $digestMethod->requireAttribute('Algorithm');
         $algorithm = DigestAlgorithm::tryFrom($uri) ?? throw new UnsupportedAlgorithmException(
-            \sprintf('Digest algorithm "%s" is not supported.', $uri),
+            \sprintf('Digest algorithm "%s" is not supported.', addcslashes($uri, "\0..\37\177")),
         );
         $this->policy->assertDigestAlgorithmAllowed($algorithm);
 
@@ -219,7 +219,7 @@ final readonly class SignatureVerifier
             if (! $method instanceof CanonicalizationMethod || $canonicalization instanceof CanonicalizationMethod) {
                 throw new UnsupportedAlgorithmException(\sprintf(
                     'Transform "%s" is not allowed in a SAML signature.',
-                    $uri,
+                    addcslashes($uri, "\0..\37\177"),
                 ));
             }
 

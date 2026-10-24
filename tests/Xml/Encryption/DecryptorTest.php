@@ -203,6 +203,77 @@ final class DecryptorTest extends TestCase
         self::assertSame('saml:Assertion', $decrypted->nodeName);
     }
 
+    /**
+     * @param \Closure(self, \DOMElement, string): void $mutate
+     */
+    #[DataProvider('provideAPeerValueIsQuotedWithoutControlCharactersCases')]
+    public function testAPeerValueIsQuotedWithoutControlCharacters(\Closure $mutate, string $message): void
+    {
+        $encryptedData = $this->encryptedAssertion();
+        $mutate($this, $encryptedData, "urn:x\n2026-10-24 CRIT forged\x01");
+
+        $this->expectExceptionMessage($message);
+
+        (new Decryptor())->decrypt($encryptedData, [(new Keys())->rsaPrivateKey()]);
+    }
+
+    /**
+     * @return iterable<string, array{\Closure(self, \DOMElement, string): void, string}>
+     */
+    public static function provideAPeerValueIsQuotedWithoutControlCharactersCases(): iterable
+    {
+        $quoted = 'urn:x\n2026-10-24 CRIT forged\001';
+
+        yield 'type' => [
+            static function (self $test, \DOMElement $data, string $value): void {
+                $data->setAttribute('Type', $value);
+            },
+            \sprintf('Encrypted data of type "%s" is not supported.', $quoted),
+        ];
+
+        yield 'data encryption algorithm' => [
+            static function (self $test, \DOMElement $data, string $value): void {
+                $test->child($data, 'EncryptionMethod')->setAttribute('Algorithm', $value);
+            },
+            \sprintf('Data encryption algorithm "%s" is not supported.', $quoted),
+        ];
+
+        yield 'key transport algorithm' => [
+            static function (self $test, \DOMElement $data, string $value): void {
+                $test->child($test->encryptedKey($data), 'EncryptionMethod')->setAttribute('Algorithm', $value);
+            },
+            \sprintf('Key transport algorithm "%s" is not supported.', $quoted),
+        ];
+
+        yield 'OAEP digest' => [
+            static function (self $test, \DOMElement $data, string $value): void {
+                $test->child($test->child($test->encryptedKey($data), 'EncryptionMethod'), 'DigestMethod', self::DS)->setAttribute('Algorithm', $value);
+            },
+            \sprintf('OAEP digest "%s" is not supported.', $quoted),
+        ];
+
+        yield 'mask generation function' => [
+            static function (self $test, \DOMElement $data, string $value): void {
+                $mgf = $data->ownerDocument?->createElementNS('http://www.w3.org/2009/xmlenc11#', 'xenc11:MGF');
+                \assert($mgf instanceof \DOMElement);
+                $mgf->setAttribute('Algorithm', $value);
+                $test->child($test->encryptedKey($data), 'EncryptionMethod')->appendChild($mgf);
+            },
+            \sprintf('OAEP mask generation function "%s" is not supported.', $quoted),
+        ];
+    }
+
+    public function testAMissingKeyIdIsQuotedWithoutControlCharacters(): void
+    {
+        [, $encryptedData, $encryptedKey] = $this->encryptedAssertionWithDetachedKey();
+        $this->addRetrievalMethod($encryptedData, "#_mis\nsing");
+
+        $this->expectException(EncryptionException::class);
+        $this->expectExceptionMessage('No <xenc:EncryptedKey> with Id "_mis\nsing" was supplied.');
+
+        (new Decryptor())->decrypt($encryptedData, [(new Keys())->rsaPrivateKey()], [$encryptedKey]);
+    }
+
     public function testRejectsUnresolvableRetrievalMethod(): void
     {
         [, $encryptedData, $encryptedKey] = $this->encryptedAssertionWithDetachedKey();
