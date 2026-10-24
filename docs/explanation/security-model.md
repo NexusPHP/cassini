@@ -133,6 +133,20 @@ The fault text of a responder is peer content. `send()` puts a maximum of 200 ch
 
 The size limit of the SOAP classes is 256 KiB for the same reason as the other bindings. It applies to the envelope read by the library. `send()` reads the HTTP response in parts, and it stops at the limit. Set a limit for the size of the request body and for the time of the request in your server. Set a time limit in your HTTP client. Limit the rate of requests for each client of the endpoint, because one envelope of 256 KiB can use approximately 2 seconds of processor time.
 
+## Assertions by reference
+
+The SAML URI binding returns an assertion for an ID. `resolve()` refuses an assertion that does not have the requested ID. `SignatureVerifier` refuses a signature that does not reference the assertion. Together they show that a signed assertion is the one named by the ID. An unsigned assertion has no such proof.
+
+Bindings section 3.7.3 tells the requester to authenticate the responder and to rely on the integrity of the response. TLS with a server certificate from the metadata of the authority does both, and it also keeps the assertion confidential (bindings section 3.7.5.3). Use an `https` endpoint.
+
+Without authentication, a responder returns each assertion to each requester that has its ID. An ID is not a secret: it occurs in messages, in logs and in the `Advice` of other assertions. The responder must authenticate the requester and decide if the requester can get the assertion. A TLS client certificate or HTTP Basic authentication authenticates the requester (conformance section 3.5).
+
+If the responder decides permission for each assertion, the status codes `403` and `404` tell a requester whether an assertion exists. Decide permission before you find the assertion, or answer `404` for both conditions. The second method does not obey the `403` of bindings section 3.7.5.4.
+
+`decode()` reads the query string with the rules of the HTTP-Redirect binding for a repeated parameter and for a name read by PHP as a different name. A gateway in front of the responder can read the first `ID` parameter, and PHP reads the last one. `decode()` refuses both forms, so the two components cannot read different IDs. It also refuses an ID that is not an NCName, so a wildcard or a line break cannot reach the storage or a log.
+
+The size limit of `UriRequester` is 256 KiB for the same reason as the other bindings. It applies to the part of the body read by the library. A PSR-18 client can read the complete body before `resolve()` gets it. Set a time limit and a size limit for responses in your HTTP client.
+
 ## What the library does not do
 
 The models give the structure of a message. The library does not examine these items:

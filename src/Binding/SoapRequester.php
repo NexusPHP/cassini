@@ -24,24 +24,23 @@ use Psr\Http\Client\ClientExceptionInterface;
 use Psr\Http\Client\ClientInterface;
 use Psr\Http\Message\RequestFactoryInterface;
 use Psr\Http\Message\StreamFactoryInterface;
-use Psr\Http\Message\StreamInterface;
 
 /**
  * SAML requester of the SOAP binding.
  *
  * @see https://docs.oasis-open.org/security/saml/v2.0/saml-bindings-2.0-os.pdf SAML bindings §3.2
  */
-final readonly class SoapRequester
+final readonly class SoapRequester extends AbstractRequester
 {
-    public const int DEFAULT_MAX_BYTES = 256 * 1024;
     private const string SOAP_ACTION = '"http://www.oasis-open.org/committees/security"';
 
     public function __construct(
-        private ClientInterface $client,
-        private RequestFactoryInterface $requestFactory,
+        ClientInterface $client,
+        RequestFactoryInterface $requestFactory,
         private StreamFactoryInterface $streamFactory,
-        private DocumentLoader $loader = new DocumentLoader(self::DEFAULT_MAX_BYTES),
+        DocumentLoader $loader = new DocumentLoader(self::DEFAULT_MAX_BYTES),
     ) {
+        parent::__construct($client, $requestFactory, $loader);
     }
 
     /**
@@ -62,15 +61,7 @@ final readonly class SoapRequester
             throw new BindingException(\sprintf('Message <%s> must be the document element.', $request->nodeName));
         }
 
-        $parts = parse_url($endpoint);
-        $isHttp = \is_array($parts)
-            && \array_key_exists('host', $parts)
-            && \in_array(strtolower($parts['scheme'] ?? ''), ['http', 'https'], true);
-
-        if (! $isHttp || preg_match('/\A[^\x00-\x20\x7F#\\\]*\z/u', $endpoint) !== 1) {
-            throw new BindingException('The endpoint must be an absolute http or https URL without a fragment.');
-        }
-
+        $this->assertEndpoint($endpoint);
         $document = new \DOMDocument('1.0', 'UTF-8');
         (new SoapEnvelope(new Element($request), array_values($headers)))->toXml($document);
 
@@ -90,9 +81,7 @@ final readonly class SoapRequester
         }
 
         try {
-            $root = $this->loader->load($this->read($httpResponse->getBody()))->documentElement;
-            \assert($root instanceof \DOMElement);
-            $envelope = SoapEnvelope::fromXml(new Element($root));
+            $envelope = SoapEnvelope::fromXml($this->load($httpResponse));
         } catch (XmlException $exception) {
             if (500 === $status) {
                 throw new BindingException(
@@ -132,20 +121,5 @@ final readonly class SoapRequester
         }
 
         return new InboundMessage(Binding::Soap, $envelope->body);
-    }
-
-    /**
-     * Reads at most one byte more than the loader accepts, so that a large answer is refused without a copy.
-     */
-    private function read(StreamInterface $stream): string
-    {
-        $xml = '';
-
-        do {
-            $chunk = $stream->read($this->loader->maxBytes + 1 - \strlen($xml));
-            $xml .= $chunk;
-        } while ('' !== $chunk && \strlen($xml) <= $this->loader->maxBytes);
-
-        return $xml;
     }
 }

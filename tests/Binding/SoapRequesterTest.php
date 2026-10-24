@@ -15,6 +15,7 @@ namespace Nexus\Cassini\Tests\Binding;
 
 use Nexus\Cassini\Assertion\NameId;
 use Nexus\Cassini\Assertion\Subject;
+use Nexus\Cassini\Binding\AbstractRequester;
 use Nexus\Cassini\Binding\SoapRequester;
 use Nexus\Cassini\Exception\BindingException;
 use Nexus\Cassini\Exception\XmlException;
@@ -39,6 +40,7 @@ use Psr\Http\Message\StreamInterface;
 /**
  * @internal
  */
+#[CoversClass(AbstractRequester::class)]
 #[CoversClass(SoapRequester::class)]
 final class SoapRequesterTest extends TestCase
 {

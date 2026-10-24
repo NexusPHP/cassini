@@ -25,7 +25,12 @@ final readonly class Element
         XmlNamespace::Xmlns->value,
         XmlNamespace::SchemaInstance->value,
     ];
-    private const string NCNAME_PATTERN = '/\A[A-Za-z_][A-Za-z0-9._-]*\z/';
+
+    /**
+     * Pattern of an ASCII `xs:NCName`.
+     */
+    public const string NCNAME_PATTERN = '/\A[A-Za-z_][A-Za-z0-9._-]*\z/';
+
     private const string UTC_DATE_TIME_PATTERN = <<<'REGEX'
         /\A
             \d{4} - (?:0[1-9]|1[0-2]) - (?:0[1-9]|[12]\d|3[01])

@@ -15,7 +15,7 @@ Cassini is a SAML 2.0 library for service providers and identity providers.
 
 - PHP 8.3+ with `ext-dom`, `ext-libxml`, `ext-openssl` and `ext-zlib`
 - A PSR-7 and PSR-17 implementation, such as `nyholm/psr7`, to use the bindings
-- A PSR-18 client to send a request over SOAP
+- A PSR-18 client to send a request over SOAP or to get an assertion with the SAML URI binding
 - Composer
 
 ## Installation

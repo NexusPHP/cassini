@@ -2,9 +2,9 @@
 
 Namespace: `Nexus\Cassini\Binding`
 
-The bindings use the PSR-7 messages and the PSR-17 factories. `SoapRequester` also uses a PSR-18 client.
+The bindings use the PSR-7 messages and the PSR-17 factories. `SoapRequester` and `UriRequester` also use a PSR-18 client.
 
-A binding that sends a message through the user agent is one class with the name `*Binding`, and it implements `MessageEncoderInterface` and `MessageDecoderInterface`. `HttpArtifactBinding` sends an artifact in place of the message, and it has `encode()`, `encodeForm()` and `decode()` without the interfaces. A binding without a user agent has one class for each role of the specification, such as `SoapRequester` and `SoapResponder`.
+A binding that sends a message through the user agent is one class with the name `*Binding`, and it implements `MessageEncoderInterface` and `MessageDecoderInterface`. `HttpArtifactBinding` sends an artifact in place of the message, and it has `encode()`, `encodeForm()` and `decode()` without the interfaces. A binding without a user agent has one class for each role of the specification: `SoapRequester` and `SoapResponder`, and `UriRequester` and `UriResponder`.
 
 ## MessageEncoderInterface
 
@@ -400,6 +400,85 @@ The fault codes of SOAP 1.1 section 4.4.1. The `faultcode` text is the value wit
 | `MustUnderstand` | `MustUnderstand` |
 | `Client` | `Client` |
 | `Server` | `Server` |
+
+## UriRequester
+
+The SAML requester of the URI binding over HTTP (bindings section 3.7). It gets one assertion by its ID over PSR-18.
+
+| Constructor parameter | Type | Default |
+|---|---|---|
+| `client` | `ClientInterface` | |
+| `requestFactory` | `RequestFactoryInterface` | |
+| `loader` | `DocumentLoader` | `new DocumentLoader(UriRequester::DEFAULT_MAX_BYTES)` |
+
+| Constant | Value |
+|---|---|
+| `DEFAULT_MAX_BYTES` | `262144` |
+
+| Method | Returns | Description |
+|---|---|---|
+| `resolve(string $assertionId, string $endpoint)` | `?Element` | The `<saml:Assertion>` with the ID `$assertionId` from `$endpoint`, or `null` if the responder answers `404`. `resolve()` does not verify the assertion. |
+
+`resolve()` sends a `GET` request to `$endpoint` with `?ID=` and `$assertionId` (section 3.7.5.1). An NCName needs no URL encoding. The request has the headers `Cache-Control: no-cache, no-store` and `Pragma: no-cache`, and no body.
+
+`resolve()` takes the endpoint of an `AssertionIDRequestService`. It does not take a complete URI reference, such as the text of an `<saml:AssertionURIRef>`.
+
+`resolve()` reads the HTTP response in parts, and it stops one byte after `maxBytes` of the loader, as `SoapRequester` does. It does not check the `Content-Type` of the HTTP response.
+
+A `404` response means that the responder does not know the assertion (section 3.7.5.4). `resolve()` returns `null` for it, and does not read the body.
+
+`resolve()` throws in these conditions:
+
+| Condition | Exception |
+|---|---|
+| `$assertionId` is not an NCName, which includes an empty value and a wildcard | `BindingException` |
+| `$endpoint` is not an absolute `http` or `https` URL, or it has a fragment, a backslash, a space, a control character or text that is not UTF-8 | `BindingException` |
+| `$endpoint` has a query string, which includes a `?` with no parameters (section 3.7.5.1) | `BindingException` |
+| The HTTP client cannot send the request | `ClientExceptionInterface` of PSR-18 |
+| The status of the HTTP response is not `200` or `404`. The message contains the status. | `BindingException` |
+| The body is larger than `maxBytes` of the loader, or is not safe XML | `XmlException` |
+| The document element of the body is not a `<saml:Assertion>` | `BindingException` |
+| The assertion has no `ID` attribute, or another element of the body has the same ID | `XmlException` |
+| The `ID` attribute of the assertion is not equal to `$assertionId` (section 3.7.3) | `BindingException` |
+
+The exception messages do not contain the name of the document element or the ID of the returned assertion.
+
+## UriResponder
+
+The SAML responder of the URI binding over HTTP (bindings section 3.7).
+
+| Constructor parameter | Type | Default |
+|---|---|---|
+| `responseFactory` | `ResponseFactoryInterface` | |
+| `streamFactory` | `StreamFactoryInterface` | |
+
+| Method | Returns | Description |
+|---|---|---|
+| `decode(ServerRequestInterface $request)` | `string` | The value of the `ID` parameter in the query string of the request URI. |
+| `respond(DOMElement $assertion, string $assertionId)` | `ResponseInterface` | A `200` response with `$assertion` as the body. `$assertionId` is the value from `decode()`. |
+
+`decode()` reads the query string of the request URI and ignores other parameters. It does not use the query parser of PHP.
+
+`decode()` throws `BindingException` in these conditions:
+
+| Condition |
+|---|
+| The method of the request is not `GET` |
+| The query string has no `ID` parameter |
+| The `ID` parameter occurs more than one time, or the query string has a name that PHP reads as `ID`: a URL-encoded name, a name with a space before it, a name with an array suffix, or a name with a NUL character (section 3.7.5.1) |
+| The value is not an NCName, which includes an empty value, a wildcard and a value with a `+` |
+
+`respond()` returns a response with the headers `Content-Type: application/samlassertion+xml` (section 3.7.4), `Cache-Control: no-cache, no-store` and `Pragma: no-cache` (section 3.7.5.2). The body is the assertion without an XML declaration.
+
+`respond()` throws in these conditions:
+
+| Condition | Exception |
+|---|---|
+| `$assertion` is not a `<saml:Assertion>`, or is not the document element | `BindingException` |
+| `$assertion` has no `ID` attribute, or another element of its document has the same ID | `XmlException` |
+| The `ID` attribute of `$assertion` is not equal to `$assertionId` (section 3.7.2.1) | `BindingException` |
+
+To refuse a requester, return a `403` response from your response factory. For an unknown assertion, return a `404` response (section 3.7.5.4).
 
 ## InboundMessage
 

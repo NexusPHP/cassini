@@ -47,7 +47,7 @@
     },
     "suggest": {
         "nyholm/psr7": "A PSR-7 and PSR-17 implementation for the HTTP bindings",
-        "psr/http-client-implementation": "A PSR-18 client for SoapRequester"
+        "psr/http-client-implementation": "A PSR-18 client for SoapRequester and UriRequester"
     },
     "minimum-stability": "dev",
     "prefer-stable": true,
