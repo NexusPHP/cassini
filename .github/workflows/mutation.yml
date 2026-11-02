@@ -5,6 +5,8 @@ permissions:
 
 on:
   push:
+    branches:
+      - 1.x
     paths:
       - '**.php'
       - .github/workflows/mutation.yml
@@ -12,6 +14,8 @@ on:
       - infection.json5
       - phpunit.dist.xml
   pull_request:
+    branches:
+      - 1.x
     paths:
       - '**.php'
       - .github/workflows/mutation.yml

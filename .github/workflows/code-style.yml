@@ -5,11 +5,15 @@ permissions:
 
 on:
   push:
+    branches:
+      - 1.x
     paths:
       - '**.php'
       - .github/workflows/code-style.yml
       - composer.json
   pull_request:
+    branches:
+      - 1.x
     paths:
       - '**.php'
       - .github/workflows/code-style.yml

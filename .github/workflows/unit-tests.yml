@@ -7,6 +7,8 @@ on:
   schedule:
     - cron: '0 0 * * *'
   push:
+    branches:
+      - 1.x
     paths:
       - '**.php'
       - 'tests/Fixtures/**'
@@ -14,6 +16,8 @@ on:
       - composer.json
       - phpunit.dist.xml
   pull_request:
+    branches:
+      - 1.x
     paths:
       - '**.php'
       - 'tests/Fixtures/**'

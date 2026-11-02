@@ -5,12 +5,16 @@ permissions:
 
 on:
   push:
+    branches:
+      - 1.x
     paths:
       - '**.php'
       - .github/workflows/static-analysis.yml
       - composer.json
       - phpstan.dist.neon
   pull_request:
+    branches:
+      - 1.x
     paths:
       - '**.php'
       - .github/workflows/static-analysis.yml
