@@ -21,6 +21,10 @@ on:
       - composer.json
       - phpstan.dist.neon
 
+concurrency:
+  group: static-analysis-${{ github.head_ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 env:
   DEFAULT_PHP_VERSION: '8.5'
 
